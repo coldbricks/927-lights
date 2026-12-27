@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.log
+*.tmp
+# made by setup.ps1
+*.lnk
+# your settings: the panel writes this every time you click
+state.json

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>927 LIGHTS</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2304090E'/%3E%3Cg fill='%2365E7B1'%3E%3Crect x='3' y='3' width='2' height='2'/%3E%3Crect x='6' y='5' width='2' height='2'/%3E%3Crect x='9' y='7' width='2' height='2'/%3E%3Crect x='12' y='9' width='2' height='2'/%3E%3Crect x='3' y='6' width='2' height='2'/%3E%3Crect x='6' y='8' width='2' height='2'/%3E%3Crect x='9' y='10' width='2' height='2'/%3E%3Crect x='12' y='12' width='2' height='2'/%3E%3C/g%3E%3C/svg%3E">
+<meta name="description" content="141 light shows for the 927 lights of one laptop. Watch them all in your browser.">
+<meta property="og:title" content="927 LIGHTS"><meta property="og:description" content="141 light shows for the 927 lights of one laptop. Watch them all in your browser.">
+<meta property="og:image" content="https://coldbricks.github.io/927-lights/docs/shows.jpg"><meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;height:100dvh;overflow:hidden;background:var(--bg);color:var(--text);font:13px/1.45 "Cascadia Mono",Consolas,ui-monospace,monospace;display:grid;grid-template:"room list" minmax(0,1fr) "now list" auto/minmax(0,1fr) 348px}
+h1{margin:0;font-size:24px;letter-spacing:.04em;color:var(--bright)}
+p{margin:0}
+button,select{font:inherit;font-weight:700;color:var(--text);background:var(--recess);border:1px solid var(--borderHi);border-radius:8px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--brand)}
+button[aria-pressed=true]{background:var(--brand);color:var(--bg);border-color:var(--brand)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--second);outline-offset:2px}
+.window{background:var(--panel);border:1px solid var(--border);border-radius:12px}
+.title{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--border);color:var(--info);font-weight:700;letter-spacing:.06em}
+.small{font-size:12px;color:var(--muted)}
+#room{grid-area:room;position:relative;overflow:hidden}
+#room canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#room canvas:active{cursor:grabbing}
+.seat{position:absolute;top:14px;padding:3px 9px;color:var(--muted);font-size:12px;letter-spacing:.08em;pointer-events:none;background:color-mix(in srgb,var(--bg) 70%,transparent)}
+#start{position:absolute;inset:0;display:grid;place-items:center;padding:16px;background:color-mix(in srgb,var(--bg) 45%,transparent)}
+#start .window{max-width:520px}
+#start .body{padding:14px 16px 16px;display:grid;gap:12px}
+#start .row{display:flex;gap:10px;flex-wrap:wrap}
+#load{color:var(--info);background:var(--bg);padding:1px 8px;border-radius:6px}#load.bad{color:var(--caution)}
+#now{grid-area:now;border-top:1px solid var(--border);background:var(--panel);padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 18px;align-items:center}
+#name{font-size:24px;line-height:1.15;font-weight:700;color:var(--bright)}
+#says{color:var(--second);min-height:1.45em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#keys{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#list{grid-area:list;border-left:1px solid var(--border);background:var(--panel);overflow:auto;padding:14px;scrollbar-color:var(--borderHi) var(--panel)}
+#list header{display:grid;gap:8px;padding-bottom:12px}
+#list h2{margin:16px 0 6px;font-size:12px;letter-spacing:.08em;color:var(--info)}
+.show{display:block;width:100%;text-align:left;font-weight:400;margin:0 0 6px;padding:7px 10px 7px 12px;border-left:4px solid var(--accent);border-radius:6px}
+.show b{display:block;color:var(--bright)}.show span{display:block;font-size:12px;color:var(--muted)}
+.show[aria-pressed=true]{background:var(--card);color:var(--text);border-color:var(--brand);border-left-color:var(--accent)}
+.show[hidden]{display:none}
+@media (max-width:1250px){#now{grid-template-columns:minmax(0,1fr)}#keys{justify-content:flex-start}}
+@media (max-width:900px){body{grid-template:"room" minmax(0,1.5fr) "now" auto "list" minmax(0,1fr)/minmax(0,1fr)}#list{border-left:0;border-top:1px solid var(--border)}#now{grid-template-columns:minmax(0,1fr);padding:10px 12px}#keys{justify-content:flex-start}#name{font-size:16px}#keys button{padding:6px 9px}}
+</style>
+</head><body>
+<main id="room"><canvas id="view"></canvas>
+ <div class="seat" id="seat0">YOUR SEAT</div><div class="seat" id="seat1">EVERYBODY ELSE</div>
+ <div id="start"><section class="window" aria-labelledby="st"><div class="title"><span id="st">BEFORE THE DOORS OPEN</span><span id="load">LOADING</span></div><div class="body">
+  <p>One laptop, 117 colored lamps, 810 white ones. This is not a video: it is the real program, running in your browser.</p>
+  <p>Some shows flash hard. The engine never lets the whole picture flash more than three times in a second. If flashing light can hurt you, take the calm ones: no part of the picture flashes more than once a second there.</p>
+  <div class="row"><button id="go" disabled>START</button><button id="calm" disabled>CALM ONES ONLY</button></div>
+  <p class="small">Works on a ROG Strix SCAR 18 (G835). Looks good on anything.</p></div></section></div>
+</main>
+<section id="now"><div><div id="name">HALF HOUR</div><div id="tag" class="small">doors still closed</div></div>
+ <div id="keys"><button id="prev" title="Previous show">PREV</button><button id="next" title="Next show">NEXT</button><button id="tour" aria-pressed="false">TOUR</button><button id="sides">BOTH SIDES</button><button id="beat" aria-pressed="false">PLAY A BEAT</button><button id="song">YOUR SONG</button><input id="file" type="file" accept="audio/*" hidden></div>
+ <div id="says" role="status"></div></section>
+<nav id="list"><header><h1>927 LIGHTS</h1><p class="small">Drag to look around. Tap a key, or type: the shows feel it.</p><select id="theme" title="Theme" aria-label="Theme"></select></header><div id="shows"></div></nav>
+<script type="text/plain" id="worker">/*WORKER*/</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+<script>/*PACK*/</script>
+<script type="module">
+/*ROOM*/
+</script>
+</body></html>

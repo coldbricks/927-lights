@@ -1,0 +1,4 @@
+/* What only the simulator needs, on top of the shared FAA gear. */
+[data-faa] .title #load{background:var(--kit-screen)!important;color:var(--kit-moving)!important}      /* a status word needs its own black ground */
+[data-faa] .show{border-left:4px solid var(--accent)!important}
+[data-faa] .show[aria-pressed=true] :is(b,span){color:var(--kit-pickedText)!important}

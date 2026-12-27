@@ -1,0 +1,9 @@
+# What 927 Lights needs, at the versions it was tested with. Python 3.12. setup.ps1 installs these.
+numpy==2.4.6
+pillow==12.1.1
+aiohttp==3.13.3
+hidapi==0.15.0
+psutil==7.2.2
+SoundCard==0.4.6
+pytest==9.0.2
+# Only for rendering new films in bake/: torch, a CUDA 12 build (https://download.pytorch.org/whl/cu128).

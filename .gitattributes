@@ -1,0 +1,5 @@
+# keep every byte as it is
+* -text
+*.npz binary
+*.png binary
+*.jpg binary
