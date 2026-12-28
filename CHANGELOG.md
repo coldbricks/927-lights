@@ -2,7 +2,7 @@
 
 ## 2.0.1, December 2026
 
-When the show ends, the lamps around you go dark. If you want them back the way they were before the show, that is one switch in the panel. A keyboard always gets its own lighting back.
+When the show ends, the lamps around you go dark, also when you shut Windows down or sign out in the middle of it. If you want them back the way they were before the show, that is one switch in the panel. A keyboard always gets its own lighting back.
 
 ## 2.0, December 2026
 

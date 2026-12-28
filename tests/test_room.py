@@ -396,6 +396,20 @@ def test_when_the_show_ends(house, tmp_path, after):
     assert c.state == was[2] and not c.log and not outputs._read()
 
 
+def test_when_windows_shuts_down(house, tmp_path, monkeypatch):
+    """Exactly the messages Windows sends, to a whole running engine. When the last one is answered, Windows may close us at any moment, so the lamps have to be dark by then."""
+    import ctypes
+    from lights.outputs import laptop
+    monkeypatch.setattr(laptop, "model", lambda: "HP Pavilion"); a, b = house("127.0.0.81"), house("127.0.0.82"); was = json.loads(json.dumps(b.state)); e = make(tmp_path); A = "AA:127.0.0.81"
+    e.change(dict(scene="aurora", govee=True, places={A: dict(on=True)})); e.start(); threading.Thread(target=eng.farewell, args=(e,), daemon=True).start()
+    assert until(lambda: e.window and a.state["onOff"] and a.state["brightness"] == 30) and e.status()["error"] == ""
+    tell = ctypes.WinDLL("user32").SendMessageW; tell.argtypes, tell.restype = (ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t), ctypes.c_ssize_t
+    assert tell(e.window, 0x0011, 0, 0) == 1; time.sleep(.3); assert e.is_alive() and a.state["onOff"]                    # a question is not an order
+    assert tell(e.window, 0x0016, 0, 0) == 0; time.sleep(.3); assert e.is_alive() and a.state["onOff"]                    # another program said no
+    start = time.monotonic(); assert tell(e.window, 0x0016, 1, 0) == 0; took = time.monotonic() - start
+    assert not e.is_alive() and a.state["onOff"] == 0 and took < 4.5 and b.state == was and not b.log and not outputs._read(), took
+
+
 def test_rig_starts_and_hands_back(house, tmp_path):
     a, b = house("127.0.0.41"), house("127.0.0.42"); was = [json.loads(json.dumps(x.state)) for x in (a, b)]; e = make(tmp_path); blue = np.zeros((117, 3)); blue[:, 2] = 1
     paint = lambda t=.05: (e.rig.paint(blue, 1, .01), time.sleep(t))[0]

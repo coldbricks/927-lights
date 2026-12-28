@@ -100,6 +100,7 @@ def recolor(rgb, hue, sat):
 class Engine(threading.Thread):
     def __init__(self, state_file=HERE.parent / "state.json", keys=None, audio=None, feeds=None):
         super().__init__(daemon=True)
+        self.window = None                                  # the one farewell() makes
         self.file, self.state = state_file, dict(DEFAULTS)
         try:
             self.state |= clean(json.loads(state_file.read_text()))
@@ -275,6 +276,7 @@ class Engine(threading.Thread):
             if self.scene:
                 self.listen(True)
         elif not on and self.kb is not None:
+            self.rig.settle()                               # the lamps end together with the keyboard, not after it
             self.kb.stop(), self.lid.stop()
             self.kb = self.lid = None
             self.listen(False)
@@ -341,6 +343,40 @@ def hotkeys(engine):
     while user.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
         if msg.message == 0x0312:
             engine.next_scene()
+
+
+def farewell(engine):
+    """Windows shuts down or you sign out: the show ends first, so no lamp stays on in its last color. Only a window is told about that, so here is one that nobody sees."""
+    w, user, kernel = ctypes.wintypes, ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+    Heard = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
+    user.DefWindowProcW.argtypes, user.DefWindowProcW.restype = (w.HWND, w.UINT, w.WPARAM, w.LPARAM), ctypes.c_ssize_t
+    user.CreateWindowExW.argtypes = w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD, *[ctypes.c_int] * 4, w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID
+    user.CreateWindowExW.restype, kernel.GetModuleHandleW.restype = w.HWND, w.HMODULE
+
+    class Kind(ctypes.Structure):                           # Windows calls it WNDCLASSW
+        _fields_ = [("style", w.UINT), ("heard", Heard), ("more", ctypes.c_int), ("extra", ctypes.c_int), ("module", w.HINSTANCE), ("icon", w.HANDLE),
+                    ("cursor", w.HANDLE), ("brush", w.HANDLE), ("menu", w.LPCWSTR), ("name", w.LPCWSTR)]
+
+    @Heard
+    def heard(window, message, value, more):
+        if message == 0x0011:                               # WM_QUERYENDSESSION: any objections? None
+            return 1
+        if message == 0x0016:                               # WM_ENDSESSION. value 0: another program objected, so the show goes on
+            if value:
+                engine.quit.set()
+                engine.join(4.5)                            # after 5 s Windows would ask whether to close us anyway
+            return 0
+        return user.DefWindowProcW(window, message, value, more)
+
+    kernel.SetProcessShutdownParameters(0x3FF, 0)           # first in line, while the apps that pass our colors on are still there
+    kind = Kind(heard=heard, module=kernel.GetModuleHandleW(None), name=f"lights927 {time.perf_counter_ns()}")
+    engine.window = user.RegisterClassW(ctypes.byref(kind)) and user.CreateWindowExW(0, kind.name, "927 Lights", 0, 0, 0, 0, 0, None, None, kind.module, None)
+    if not engine.window:
+        log.warning("Windows gave us no window, so a shutdown will not switch the lamps off")
+        return
+    msg = w.MSG()
+    while user.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+        user.DispatchMessageW(ctypes.byref(msg))
 
 
 @web.middleware
@@ -442,7 +478,8 @@ async def serve(engine):
     engine.feeds.start()
     engine.desk.start()
     engine.start()
-    threading.Thread(target=hotkeys, args=(engine,), daemon=True).start()
+    for listener in (hotkeys, farewell):
+        threading.Thread(target=listener, args=(engine,), daemon=True).start()
     if "--open" in sys.argv:
         webbrowser.open(URL)
     try:
