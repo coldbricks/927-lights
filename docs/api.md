@@ -56,6 +56,7 @@ Text messages are JSON, and `/set` answers with the same thing:
 | `places` | your lamps: `{"<id>": {"at": 90, "on": true, "trim": 1.2, "name": "Shelf"}}`. `at` is degrees around the laptop, 0 is straight ahead, 90 is to the right. `trim` is how much it gets against the others, 0 to 2 |
 | `dmx_universe`, `dmx_to` | the first of four universes that go out, and the one address that gets them, or nothing for everybody |
 | `desk`, `desk_universe` | true: a lighting desk may run the show. The first of the universes it uses |
+| `after` | what the lamps do when the show ends: `dark` (the default) or `before`, back to how they were |
 | `letters` | what the shows may write on the lid: `none`, `need` (live numbers and flights; the default) or `all` (captions too) |
 | `text` | your own words, up to 60 characters |
 | `stars` | a list of shows for the tour |

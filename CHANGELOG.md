@@ -2,7 +2,7 @@
 
 ## 2.0, December 2026
 
-**More lights.** The show can now leave the laptop: Keychron Q6 Max, Govee lights over your own network, Aputure and amaran lights through amaran Desktop, Logitech Litra Glow, and a plugin that turns a whole Stream Deck + XL into one picture (new, not tried on a real one yet). Each one is off until you switch it on, and goes back to how it was when the show ends. The panel has a map of your room for them.
+**More lights.** The show can now leave the laptop: Keychron Q6 Max, Govee lights over your own network, Aputure and amaran lights through amaran Desktop, Logitech Litra Glow, and a plugin that turns a whole Stream Deck + XL into one picture (new, not tried on a real one yet). Each one is off until you switch it on, and goes dark when the show ends, or back to how it was: your choice. The panel has a map of your room for them.
 
 **A lighting desk.** One master over everything, a blackout, and for every zone how bright it gets, how dark it gets, and the contrast in between. A trim for every lamp. A lamp you switch off goes dark instead of back to what it was. The web page has the master and the contrast, too.
 

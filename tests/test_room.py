@@ -385,10 +385,21 @@ def test_places_are_kept(tmp_path):
     assert make(tmp_path).state["places"] == e.state["places"] and make(tmp_path).state["govee"] is True
 
 
+@pytest.mark.parametrize("after", ["dark", "before"])
+def test_when_the_show_ends(house, tmp_path, after):
+    """Dark, or back to how it was. A lamp that was off before stays off either way, and nothing waits on disk."""
+    a, b, c = house("127.0.0.71"), house("127.0.0.72", on=0), house("127.0.0.73"); was = [json.loads(json.dumps(x.state)) for x in (a, b, c)]; e = make(tmp_path); red = np.zeros((117, 3)); red[:, 0] = 1; A, B = "AA:127.0.0.71", "AA:127.0.0.72"
+    paint = lambda: (e.rig.paint(red, 1, .05), time.sleep(.01))[0]; plays = lambda x: x.state["onOff"] and x.state["color"]["r"] > 200 and x.state["brightness"] == 30
+    assert e.state["after"] == "dark"; e.change(dict(govee=True, after=after, places={A: dict(on=True), B: dict(on=True)})); e.rig.lit = True; assert until(lambda: paint() or plays(a) and plays(b))
+    e.rig.lit = False; paint(); assert e.rig.status()[1]["word"] == dict(dark="GOING DARK", before="HANDING BACK")[after] and until(lambda: paint() or e.rig.status()[1]["word"] == "OFF"); dark = lambda: [x.state["onOff"] for x in (a, b)] == [0, 0]; assert dark() if after == "dark" else [a.state, b.state] == was[:2]
+    e.rig.lit = True; assert until(lambda: paint() or plays(a) and plays(b)); n = len(a.log); e.rig.stop(); outputs.forget_dark(); assert (dark() and {k for k, _, _ in a.log[n:]} == {"turn"}) if after == "dark" else [a.state, b.state] == was[:2]
+    assert c.state == was[2] and not c.log and not outputs._read()
+
+
 def test_rig_starts_and_hands_back(house, tmp_path):
     a, b = house("127.0.0.41"), house("127.0.0.42"); was = [json.loads(json.dumps(x.state)) for x in (a, b)]; e = make(tmp_path); blue = np.zeros((117, 3)); blue[:, 2] = 1
     paint = lambda t=.05: (e.rig.paint(blue, 1, .01), time.sleep(t))[0]
-    e.change(dict(govee=True)); e.rig.lit = True; paint(); word = lambda: e.rig.status()[1]["word"]; assert word() in ("LOOKING", "LIVE")
+    e.change(dict(govee=True, after="before")); e.rig.lit = True; paint(); word = lambda: e.rig.status()[1]["word"]; assert word() in ("LOOKING", "LIVE")
     assert until(lambda: paint(.01) or word() == "LIVE") and [l["on"] for l in e.rig.status()[1]["lamps"]] == [False, False] and not a.log
     e.change(dict(places={"AA:127.0.0.41": dict(on=True)})); assert until(lambda: paint(.01) or a.state["color"]["b"] > 200) and not b.log and len(e.rig.colors()) == 6 and until(lambda: paint(.01) or e.rig.colors()[2] > 200)
     e.rig.lit = False; paint(); assert word() == "HANDING BACK" and until(lambda: paint(.01) or word() == "OFF") and [x.state for x in (a, b)] == was           # lights off: back
@@ -399,7 +410,7 @@ def test_the_desk_reaches_the_lamps(house, tmp_path):
     """Range of the zone, trim of the lamp, master, blackout, and off means dark: all the way to what the lamp was told."""
     a, b = house("127.0.0.61"), house("127.0.0.62"); A, B = "AA:127.0.0.61", "AA:127.0.0.62"; was = json.loads(json.dumps(a.state)); e = make(tmp_path); red = np.zeros((117, 3)); red[:, 0] = 1; gain = [1.0]
     paint = lambda light=red: (e.rig.paint(light, gain[0], .05), time.sleep(.01))[0]; gives = lambda x: x.state["onOff"] * x.state["brightness"] / 100 * x.state["color"]["r"] / 255
-    e.change(dict(govee=True, room=.4, places={A: dict(on=True), B: dict(on=True, trim=.5)})); e.rig.lit = True
+    e.change(dict(govee=True, after="before", room=.4, places={A: dict(on=True), B: dict(on=True, trim=.5)})); e.rig.lit = True
     assert until(lambda: paint() or abs(gives(a) - .4) < .01 and abs(gives(b) - .2) < .01), (a.state, b.state); assert e.rig.sent["room"][1] == pytest.approx(.4 ** .5, abs=.02)
     gain[0] = .25; assert until(lambda: paint() or abs(gives(a) - .1) < .005 and abs(gives(b) - .05) < .005)
     gain[0] = .003; assert until(lambda: paint() or 0 < gives(a) < .0015); gain[0] = 0; assert until(lambda: paint() or gives(a) == gives(b) == 0); gain[0] = 1.0

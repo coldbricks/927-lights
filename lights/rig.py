@@ -2,7 +2,7 @@
 
 The engine calls paint() for every frame and never waits for a light: every kind has a thread of its own, and hands back on that thread too.
 Nothing here is on until you switch it on, and a lamp only plays when you picked it: the ones in the bathroom stay out of it.
-What you switch off goes dark. When the whole show ends, everything that still played gets its own light back.
+What you switch off goes dark, and so does every lamp when the show ends. Or they go back to how they were before the show: that is a switch in the panel. A keyboard always gets its own lighting back.
 """
 import math
 import time
@@ -47,14 +47,14 @@ class Rig:
                 self.running[kind].start()
             elif not want and now is not None:
                 self.leaving[kind] = self.running.pop(kind)
-                self.leaving[kind].leave(dark=self.lit)      # you switched it off: dark. All lights off: everything gets its own light back
+                self.leaving[kind].leave(dark=self.lit or self.state["after"] == "dark")
 
     def stop(self, wait=8.0):
-        """Hand everything back. All at once, so it takes as long as the slowest light."""
+        """The show is over. All at once, so it takes as long as the slowest light."""
         out, end = [*self.running.values(), *self.leaving.values()], time.monotonic() + wait
         self.running, self.leaving, self.lit = {}, {}, False
         for o in out:
-            o.leave()
+            o.leave(dark=self.state["after"] == "dark")
         for o in out:
             o.stop(max(end - time.monotonic(), .1))
 
@@ -118,7 +118,7 @@ class Rig:
         out, now, names = [], time.time(), self.state["places"]
         for kind, (name, about, _) in KINDS.items():
             o = self.running.get(kind)
-            word = ("OFF" if kind not in self.leaving else "GOING DARK" if self.leaving[kind].dark else "HANDING BACK") if o is None else "NOT THERE" if o.error else "LOOKING" if not o.seen else "LATE" if now - o.seen > LATE else "SENDING" if kind == "dmx" else "LIVE"              # nobody answers DMX, so all we know is that we send
+            word = ("OFF" if kind not in self.leaving else "GOING DARK" if self.leaving[kind].dark and kind != "keychron" else "HANDING BACK") if o is None else "NOT THERE" if o.error else "LOOKING" if not o.seen else "LATE" if now - o.seen > LATE else "SENDING" if kind == "dmx" else "LIVE"              # nobody answers DMX, so all we know is that we send
             out.append(dict(id=kind, name=name, about=about, on=bool(self.state[kind]), word=word, note=o.error if o else "", seen=o.seen if o else 0, many=kind in MANY, lamps=[
                 dict(id=i, name=names.get(i, {}).get("name") or o.lights[i]["name"], at=at, on=plays, trim=trim, dark=i in o.blacked, late=now - o.lights[i]["seen"] > LATE, seen=o.lights[i]["seen"]) for i, (at, plays, trim) in self.lamps(kind).items()] if kind in MANY else []))
         return out

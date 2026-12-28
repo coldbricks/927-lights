@@ -43,9 +43,9 @@ URL = f"http://127.0.0.1:{PORT}/"
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 GAMMA_KEYS, GAMMA_LID, TICK = 1.8, 1.6, 0.01
 DEFAULTS = dict(scene="approach", speed=1.0, rings=True, flip=False, on=True, text="COLDBRICKS", airport="JFK",
-                textall=False, hue=0.0, sat=1.0, tour=False, stay=30.0, stars=[], level=False, places={}, letters="need", desk=False, desk_universe=11.0, dmx_universe=1.0, dmx_to="") | levels.SETTINGS | dict.fromkeys(KINDS, False) | lidtext.STYLE
+                textall=False, hue=0.0, sat=1.0, tour=False, stay=30.0, stars=[], level=False, places={}, after="dark", letters="need", desk=False, desk_universe=11.0, dmx_universe=1.0, dmx_to="") | levels.SETTINGS | dict.fromkeys(KINDS, False) | lidtext.STYLE
 LIMITS = levels.LIMITS | dict(desk_universe=(1.0, 63990.0), dmx_universe=(1.0, 63990.0), speed=(0.25, 2.5), hue=(0.0, 360.0), sat=(0.0, 1.5), stay=(8.0, 180.0)) | lidtext.RANGES
-CHOICES = dict(scene=SCENES, airport=AIRPORTS, font=lidtext.FONTS, fx=lidtext.EFFECTS, motion=lidtext.MOTIONS, letters=LETTERS)
+CHOICES = dict(after=("dark", "before"), scene=SCENES, airport=AIRPORTS, font=lidtext.FONTS, fx=lidtext.EFFECTS, motion=lidtext.MOTIONS, letters=LETTERS)
 SWITCHES = ("rings", "flip", "on", "dark", "desk", "textall", "slant", "sharp", "caps", "tour", "level", *KINDS)
 TURN = .7                       # seconds from one view of the lid to the other: along the banner, level with the laptop
 log = logging.getLogger("lights")

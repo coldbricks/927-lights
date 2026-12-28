@@ -24,7 +24,7 @@ You do not need the laptop. The page runs the real program on a 3D model, and th
 | **Anything with DMX** (new, tried against another program, not on a real light yet) | the show as four DMX universes, 44 times a second, for stage lights, nodes and WLED. And a lighting desk can run the show | [sACN (E1.31)](docs/dmx.md) on your own network |
 | **Anything else** | the running show, 100 pictures a second, for your own program | [HTTP and WebSocket](docs/api.md), or [a small Python class](docs/hardware.md#add-a-light) |
 
-All of it is off until you switch it on. Switch a lamp off again and it goes dark. When the show ends, **every light that still plays goes back to how it was**. If the PC crashes in between, one command does it. Speeds, limits and what it was tried on: [docs/hardware.md](docs/hardware.md).
+All of it is off until you switch it on. Switch a lamp off again, or end the show, and **it goes dark**. Or it goes back to exactly how it was before, if you like that better: one switch in the panel. If the PC crashes in between, one command puts everything back. Speeds, limits and what it was tried on: [docs/hardware.md](docs/hardware.md).
 
 ![The whole Stream Deck + XL as one picture: AURORA, KOI POND, INFERNO, CHRISTMAS EVE](docs/streamdeck.webp)
 
