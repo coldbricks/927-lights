@@ -4,7 +4,7 @@ The most welcome thing is a correction. If a number is wrong, a strobe is off or
 
 **A show.** [docs/make-a-show.md](docs/make-a-show.md) explains how. You do not need the laptop: the page and `python -m lights.sheet` show everything.
 
-**A light.** [docs/hardware.md](docs/hardware.md#add-a-light) explains how. Two rules: it is off until somebody switches it on, and it goes back to exactly how it was. Please say which model you tried it on, and only claim what you saw working.
+**A light.** [docs/hardware.md](docs/hardware.md#add-a-light) explains how. Two rules: it is off until somebody switches it on, and when it ends it goes dark or back to exactly how it was, whatever people picked. Please say which model you tried it on, and only claim what you saw working.
 
 **Another laptop.** The layout is made for a G835. If you have another ROG laptop with this lid, tell us what `python -m lights --any-laptop` does on it.
 

@@ -487,7 +487,7 @@ async def serve(engine):
         await asyncio.wait(stopped, return_when=asyncio.FIRST_COMPLETED)
     finally:
         engine.quit.set()
-        await runner.cleanup()                              # first, so the next Ctrl+Alt+A can start a new one while the room still gets its own light back
+        await runner.cleanup()                              # first, so the next Ctrl+Alt+A can start a new one while the room still goes dark
         await asyncio.to_thread(engine.join, 12)
 
 

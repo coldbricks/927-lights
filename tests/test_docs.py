@@ -1,9 +1,9 @@
 """The README and docs/ say what is true: counts, links, pictures, settings and code examples are checked against the code itself."""
-import base64, io, json, re, sys, zipfile
+import base64, io, json, re, sys, time, types, zipfile
 from pathlib import Path
 import numpy as np
 import pytest
-from lights import engine, geometry as g, pace
+from lights import engine, geometry as g, outputs, pace
 from lights.outputs import govee, laptop
 from lights import desk, levels
 from lights.outputs import dmx
@@ -106,3 +106,14 @@ def test_github_runs_every_test_file():
 
 def test_everything_under_a_lamp_is_in_the_layout():
     lay = g.panel_layout(); assert {"keys", "bar", "logo", "lid"} <= set(lay) and len(lay["lid"]) == 810 and sorted([k["i"] for k in lay["keys"] + lay["bar"]] + lay["logo"]) == list(range(117))
+
+
+@pytest.mark.parametrize("dark", [True, False])
+def test_add_a_light(dark, tmp_path, monkeypatch):
+    """The class in the guide, word for word, with a lamp that is made up."""
+    monkeypatch.setattr(outputs, "BEFORE", tmp_path / "before.json"); now = dict(color="white"); was = dict(now)
+    lamp = types.SimpleNamespace(read=lambda: dict(now), set=lambda v: now.update(v), off=lambda: now.update(color="off"), close=lambda: None); space = dict(connect_somehow=lambda: lamp)
+    exec(re.search(r"## Add a light.*?```python\n(.*?)```", (HOME / "docs" / "hardware.md").read_text(encoding="utf8"), re.S)[1], space); o = space["MyLamp"](); o.frame = dict(color="red"); o.start(); end = time.monotonic() + 3
+    while now["color"] != "red" and time.monotonic() < end: time.sleep(.01)
+    assert now["color"] == "red" and not o.error, o.error
+    o.leave(dark=dark); o.join(3); assert not o.is_alive() and now == (dict(color="off") if dark else was) and not outputs.waiting()

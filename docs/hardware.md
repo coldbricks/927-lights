@@ -74,10 +74,10 @@ Get `927-lights.streamDeckPlugin` from the [latest release](https://github.com/c
 
 ## Add a light
 
-A light is a class with three jobs: open it, write one picture, put it back.
+A light is a class with three jobs: open it, write one picture, and end it, dark or the way it was.
 
 ```python
-from lights.outputs import Output, forget, remember
+from lights.outputs import Output, forget, remember, stays_dark
 
 
 class MyLamp(Output):
@@ -85,13 +85,16 @@ class MyLamp(Output):
 
     def open(self):
         lamp = connect_somehow()
-        self.before = remember("mylamp", lamp.read())        # on disk before anything changes
+        self.before = remember("mylamp", lamp.read())        # a dict with how it is set now, on disk before anything changes
         return lamp
 
     def write(self, lamp, frame):                   # frame: whatever the rig hands over, newest picture only
         lamp.set(frame)
 
-    def release(self, lamp):
+    def release(self, lamp):                        # somebody switched it off, or the show is over
+        if self.dark:
+            lamp.off()
+            return stays_dark("mylamp")             # how it was is kept, in case it plays again
         lamp.set(self.before)
         forget("mylamp")
 ```
