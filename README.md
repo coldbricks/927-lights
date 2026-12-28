@@ -1,5 +1,7 @@
 # 927 Lights
 
+[![tests](https://github.com/coldbricks/927-lights/actions/workflows/tests.yml/badge.svg)](https://github.com/coldbricks/927-lights/actions/workflows/tests.yml)
+
 **One laptop has 927 lights, and this plays them as one picture.** 104 keys, 12 lamps around the bottom edge, the logo, and 810 white LEDs on the lid of a ROG Strix SCAR 18. There are 141 shows, and the other lights around your desk can join in.
 
 [![Eight of the shows, with a second keyboard and the lights of a room](docs/hero.webp)](https://coldbricks.github.io/927-lights/)
