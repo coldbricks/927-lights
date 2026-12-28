@@ -15,7 +15,7 @@ process.on('uncaughtException', e => log('ERROR ' + e.stack));
 
 // ---- the engine --------------------------------------------------------------------------------------------------------------
 let engine = null, status = null, plan = null, target = new Float32Array(3 * LAMPS + LIDS), light = new Float32Array(3 * LAMPS + LIDS), fresh = false;
-const state = () => status?.state || {}, room = id => status?.room?.find(k => k.id === id);
+const state = () => status?.state || {}, room = id => id === 'desk' ? status?.desk : status?.room?.find(k => k.id === id);
 const get = (p, done) => http.get({ host: '127.0.0.1', port: PORT, path: p, timeout: 3000 }, r => { let t = ''; r.on('data', d => t += d); r.on('end', () => { try { done(JSON.parse(t)) } catch {} }) }).on('error', () => {});
 function post(p, what, failed) {
   const b = JSON.stringify(what), q = http.request({ host: '127.0.0.1', port: PORT, path: p, method: 'POST', timeout: 3000, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(b) } }, r => { r.resume(); if (r.statusCode !== 200) failed?.() });
@@ -55,8 +55,8 @@ function heard(m) {
 }
 
 // ---- what the keys and dials do ----------------------------------------------------------------------------------------------------
-const DIALS = { show: 'SHOW', bright: 'KEYS', lid: 'LID', speed: 'SPEED', hue: 'HUE', sat: 'COLOR', room: 'AROUND YOU', ceiling: 'CEILING', face: 'YOUR FACE' }, STEP = { speed: .05, hue: 5, ceiling: .01, face: .01 };
-const SWITCHES = { on: 'LIGHTS', tour: 'TOUR', level: 'LEVEL', rings: 'KEY RINGS', keychron: 'KEYCHRON', govee: 'GOVEE', sky: 'SKY', litra: 'LITRA' };
+const DIALS = { show: 'SHOW', master: 'MASTER', contrast: 'CONTRAST', bright: 'KEYS', board: 'KEYCHRON', lid: 'LID', speed: 'SPEED', hue: 'HUE', sat: 'COLOR', room: 'AROUND YOU', ceiling: 'CEILING', face: 'YOUR FACE' }, STEP = { speed: .05, hue: 5, master: .04 }, ZONES = ['bright', 'board', 'lid', 'room', 'ceiling', 'face'];
+const SWITCHES = { on: 'LIGHTS', tour: 'TOUR', level: 'LEVEL', rings: 'KEY RINGS', keychron: 'KEYCHRON', govee: 'GOVEE', sky: 'SKY', litra: 'LITRA', dmx: 'DMX OUT', desk: 'DMX IN', dark: 'BLACKOUT' };
 const scene = id => plan?.scenes.find(x => x.id === id), stars = () => state().stars || [];
 const showOf = s => s.set.star ? stars()[s.set.star - 1] : s.set.show;
 
@@ -91,30 +91,33 @@ function turn(s, ticks) {
     picked = all[((now + ticks) % all.length + all.length) % all.length].id; titles(); clearTimeout(settle);
     return void (settle = setTimeout(() => { const id = picked; picked = null; change({ scene: id }, s) }, 450));                                        // it plays when you stop turning
   }
-  const [low, high] = plan.limits?.[k] || [0, 1], by = STEP[k] || .05; let v = state()[k] + ticks * by;
+  const [low, high] = plan.limits?.[k] || [0, 1], by = STEP[k] || .05; let v = ZONES.includes(k) ? Math.max(Math.sqrt(state()[k]) + ticks * .025, 0) ** 2 : state()[k] + ticks * by;         // a step looks the same size in the dark as in the light
   if (k === 'hue') v = (v % 360 + 360) % 360;
   change({ [k]: Math.round(Math.min(Math.max(v, low), high) * 1000) / 1000 }, s);
 }
 function push(s) {
   const k = s.set.what || 'show'; if (!status || !plan) return start(s);
+  if (k === 'master') return change({ dark: !state().dark }, s);                                                                         // the way a lighting desk does it: the fader stays where it is
   if (k !== 'show') return change({ [k]: plan.defaults?.[k] ?? 1 }, s);
   const all = pool().filter(x => x.id !== state().scene); if (all.length) change({ scene: all[Math.random() * all.length | 0].id }, s);                                    // surprise me
 }
 const touch = s => (s.set.what || 'show') === 'show' && !s.set.quiet ? step(1, s) : tap(s);
 /** A quiet dial says what it does only while you use it. Then its piece of the strip is picture again. */
-const quiet = s => s.set.quiet && status && !(Date.now() < s.loud);
+const quiet = s => s.set.quiet && status && !(Date.now() < s.loud) && !(s.set.what === 'master' && state().dark);
 function speak(s) { if (!s.set.quiet) return; if (quiet(s)) s.old = null; s.loud = Date.now() + 2500; clearTimeout(s.calm); s.calm = setTimeout(() => { s.old = null; titles() }, 2550) }
 
 // ---- words ------------------------------------------------------------------------------------------------------------------------------
 /** A name on a key: at most three lines. */
 function wrap(name, most = 9) { const out = ['']; for (const w of name.split(' ')) { const last = out[out.length - 1]; if (last && (last + ' ' + w).length > most) out.push(w); else out[out.length - 1] = last ? last + ' ' + w : w } return out.slice(0, 3).join('\n') }
-const value = (k, v) => k === 'speed' ? v.toFixed(2) + 'x' : k === 'hue' ? Math.round(v) + '\u00b0' : Math.round(v * 100) + '%';
+const value = (k, v) => k === 'speed' ? v.toFixed(2) + 'x' : k === 'hue' ? Math.round(v) + '\u00b0' : k === 'contrast' ? v.toFixed(2) : (v < .0995 && ZONES.includes(k) ? (v * 100).toFixed(1) : Math.round(v * 100)) + '%';
 function words(s) {
   if (s.dial) {
     if (quiet(s)) return { name: '', value: '', bar: -1 };
     const k = s.set.what || 'show', now = state()[k === 'show' ? 'scene' : k];
     if (!status) return { name: DIALS[k], value: s.starting && Date.now() - s.starting < 9000 ? 'STARTING' : 'LIGHTS ARE OFF', bar: 0 };
     if (k === 'show') return { name: picked ? 'NEXT SHOW' : 'SHOW', value: scene(picked || now)?.name || '', bar: Math.round(100 * (pool().findIndex(x => x.id === (picked || now)) + 1) / Math.max(pool().length, 1)) };
+    if (k === 'master' && state().dark) return { name: DIALS[k], value: 'BLACKOUT', bar: 0 };
+    if (ZONES.includes(k)) return { name: DIALS[k], value: value(k, now), bar: Math.round(100 * Math.sqrt(now)) };
     const [low, high] = plan?.limits?.[k] || [0, 1]; return { name: DIALS[k], value: value(k, now), bar: Math.round(100 * (now - low) / (high - low)) };
   }
   const coming = s.starting && Date.now() - s.starting < 9000;
@@ -124,12 +127,12 @@ function words(s) {
   const what = s.set.what || 'on';
   if (what === 'next') return 'NEXT\nSHOW';
   if (!status) return what === 'on' ? (coming ? 'LIGHTS\nSTARTING' : 'LIGHTS\nOFF') : SWITCHES[what];
-  const r = room(what); return `${SWITCHES[what]}\n${r ? { 'NOT THERE': 'NOT\nTHERE', 'HANDING BACK': 'HANDING\nBACK' }[r.word] || r.word : state()[what] ? 'ON' : 'OFF'}`;
+  const r = room(what); return `${SWITCHES[what]}\n${r ? { 'NOT THERE': 'NOT\nTHERE', 'HANDING BACK': 'HANDING\nBACK', 'GOING DARK': 'GOING\nDARK' }[r.word] || r.word : state()[what] ? 'ON' : 'OFF'}`;
 }
 /** The color of the line at the bottom of a switch. */
 function mark(s) {
   const what = s.set.what || 'on', r = room(what); if (what === 'next') return CYAN; if (!status) return s.starting && Date.now() - s.starting < 9000 ? CYAN : GRAY;
-  return r ? { LIVE: GREEN, LOOKING: CYAN, 'HANDING BACK': CYAN, OFF: GRAY }[r.word] || AMBER : state()[what] ? GREEN : GRAY;
+  return r ? { LIVE: GREEN, LOOKING: CYAN, LISTENING: CYAN, SENDING: CYAN, 'HANDING BACK': CYAN, 'GOING DARK': CYAN, OFF: GRAY }[r.word] || AMBER : state()[what] ? what === 'dark' ? AMBER : GREEN : GRAY;
 }
 function titles() {
   for (const s of slots.values()) {
@@ -165,7 +168,7 @@ const middle = s => { const n = (s.part || '').split(',').map(Number); return s.
 
 // ---- frames ----------------------------------------------------------------------------------------------------------------------------------
 // The app sets the pace. After every picture we ask it a question, and send the next picture when it has answered. What changed most goes first.
-let asked = 0, last = 0, due = 0, most = 48, stats = { t: performance.now(), pictures: 0, sent: 0, wait: 0, cpu: process.cpuUsage() };
+let asked = 0, last = 0, due = 0, most = 48, glow = 1, stats = { t: performance.now(), pictures: 0, sent: 0, wait: 0, cpu: process.cpuUsage() };
 function answered() {
   if (!asked) return; const took = performance.now() - asked; asked = 0; stats.wait = Math.max(stats.wait, took);
   most = took > 30 ? Math.max(12, most * .85) : Math.min(80, most + 1); draw();
@@ -173,7 +176,8 @@ function answered() {
 function draw() {
   const now = performance.now(), every = 1000 / FPS; if (!slots.size || !plan || now < due - 1 || (asked && now - asked < 400)) return;
   due = Math.max(due + every, now);                                                                          // the engine sends one every 10 ms: 20, 20, 10 and again makes 60 a second, "at least 16.7" would make 50
-  const k = 1 - Math.exp(-(now - last) / 14); last = now; let moving = false;
+  const k = 1 - Math.exp(-(now - last) / 14), fader = !status ? 1 : state().dark ? 0 : state().master ?? 1; last = now; let moving = false;
+  if (Math.abs(fader - glow) > .002) { glow += (fader - glow) * k / 3; if (Math.abs(fader - glow) <= .002) glow = fader; for (const s of slots.values()) s.old = null; fresh = true }                 // the deck is a light as well: it follows the master
   if (fresh) for (let i = 0; i < light.length; i++) { const d = target[i] - light[i]; if (d > .5 || d < -.5) { light[i] += d * k; moving = true } else light[i] = target[i] }
   fresh = moving || (fresh && !!engine);
   const todo = [];
@@ -184,7 +188,7 @@ function draw() {
   if (!todo.length) return;
   todo.sort((a, b) => b[0] - a[0]);
   for (const [, s, v] of todo.slice(0, most)) {
-    (s.old ||= new Float32Array(v.length)).set(v); s.at = now; s.src.draw(s.px, s.kind === 'picture' || quiet(s) ? 1 : s.dial ? .5 : .55);
+    (s.old ||= new Float32Array(v.length)).set(v); s.at = now; s.src.draw(s.px, glow * (s.kind === 'picture' || quiet(s) ? 1 : s.dial ? .5 : .55));
     if (s.kind === 'show') { const x = scene(showOf(s)), on = x && x.id === state().scene; if (x) box(s.px, s.w, 0, 0, 4, s.h, x.accent); if (on) for (const b of [[0, 0, s.w, 3], [0, s.h - 3, s.w, s.h], [0, 0, 3, s.h], [s.w - 3, 0, s.w, s.h]]) box(s.px, s.w, ...b, GREEN) }
     if (s.kind === 'switch') box(s.px, s.w, 7, s.h - 7, s.w - 7, s.h - 4, mark(s));
     const image = url(s.px, s.w, s.h); if (s.dial) say(s, 'setFeedback', { picture: image }); else say(s, 'setImage', { image, target: 0 });

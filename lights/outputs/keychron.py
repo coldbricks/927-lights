@@ -31,6 +31,7 @@ N, BLOCK, SPAN = len(BOARD), 9, 28
 
 class Keychron(Output):
     period = 1 / 60                                         # the board itself draws a new picture every 16 ms
+    range = 0.0, 1.0, 1.0                                   # darkest and brightest, and the master. The board has one brightness for all keys, so its darkest is what the lit ones keep
 
     def open(self):
         for d in hid.enumerate(VID):
@@ -107,6 +108,8 @@ class Keychron(Output):
         """frame: (108, 3) light, 0..1."""
         now = time.perf_counter()
         lit, color, level = self.picture(frame, now - self.drew)
+        low, high, gain = self.range
+        level = round(255 * gain * (low + (high - low) * level / 255)) if lit.any() else level
         self.drew, sent = now, 0
         self.dirty |= (np.abs(color.astype(int) - self.color) > 1).any(1)
         need = self.dirty & lit                             # a dark key needs no color yet

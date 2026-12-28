@@ -34,10 +34,13 @@ a:hover{color:var(--bright)}
 #start .body{padding:14px 16px 16px;display:grid;gap:12px}
 #start .row{display:flex;gap:10px;flex-wrap:wrap}
 #load{color:var(--info);background:var(--bg);padding:1px 8px;border-radius:6px}#load.bad{color:var(--caution)}
-#now{grid-area:now;border-top:1px solid var(--border);background:var(--panel);padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 18px;align-items:center}
+#now{grid-area:now;border-top:1px solid var(--border);background:var(--panel);padding:12px 16px;display:grid;grid-template-columns:minmax(290px,1fr) minmax(0,max-content);gap:6px 18px;align-items:center}
 #name{font-size:24px;line-height:1.15;font-weight:700;color:var(--bright)}
 #says{color:var(--second);min-height:1.45em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #keys{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.fade{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--muted)}
+.fade input{width:104px;accent-color:var(--brand)}
+#dark[aria-pressed=true]{background:var(--alarm);border-color:var(--alarm);color:var(--bright)}
 #list{grid-area:list;border-left:1px solid var(--border);background:var(--panel);overflow:auto;padding:14px;scrollbar-color:var(--borderHi) var(--panel)}
 #list header{display:grid;gap:8px;padding-bottom:12px}
 #list h2{margin:16px 0 6px;font-size:12px;letter-spacing:.08em;color:var(--info)}
@@ -58,9 +61,9 @@ a:hover{color:var(--bright)}
   <p class="small">It runs on a ROG Strix SCAR 18. Your Keychron, Govee, Aputure, amaran or Litra light can join in: <a href="https://github.com/coldbricks/927-lights">see how</a>.</p></div></section></div>
 </main>
 <section id="now"><div><div id="name">HALF HOUR</div><div id="tag" class="small">doors still closed</div></div>
- <div id="keys"><button id="prev" title="Previous show">PREV</button><button id="next" title="Next show">NEXT</button><button id="tour" aria-pressed="false">TOUR</button><button id="sides">BOTH SIDES</button><button id="around" aria-pressed="false" title="A second keyboard, lamps around you, light on the ceiling">THE ROOM</button><button id="words" aria-pressed="false" title="Some shows can write on the lid: names, places, punch lines">CAPTIONS</button><button id="beat" aria-pressed="false">PLAY A BEAT</button><button id="song">YOUR SONG</button><input id="file" type="file" accept="audio/*" hidden></div>
+ <div id="keys"><button id="prev" title="Previous show">PREV</button><button id="next" title="Next show">NEXT</button><button id="tour" aria-pressed="false">TOUR</button><button id="sides">BOTH SIDES</button><button id="around" aria-pressed="false" title="A second keyboard, lamps around you, light on the ceiling">THE ROOM</button><button id="words" aria-pressed="false" title="Some shows can write on the lid: names, places, punch lines">CAPTIONS</button><label class="fade">MASTER<input type="range" id="master" min="0" max="100" value="100"></label><label class="fade" title="Makes the dark parts darker and leaves the bright ones alone">CONTRAST<input type="range" id="contrast" min="30" max="300" step="5" value="100"></label><button id="dark" aria-pressed="false">BLACKOUT</button><button id="beat" aria-pressed="false">PLAY A BEAT</button><button id="song">YOUR SONG</button><input id="file" type="file" accept="audio/*" hidden></div>
  <div id="says" role="status"></div></section>
-<nav id="list"><header><h1>927 LIGHTS</h1><p class="small">Drag to look around. Tap a key, or type: the shows feel it.</p><p class="small links"><a href="https://github.com/coldbricks/927-lights">CODE AND HARDWARE</a><a href="https://github.com/coldbricks/927-lights/blob/main/docs/accuracy.md">HOW TRUE IS IT?</a></p><p class="small" id="roomsays" hidden>The room is made up. The light in it is what the program sends to a Keychron keyboard, Govee lamps and an Aputure light at the ceiling.</p><select id="theme" title="Theme" aria-label="Theme"></select></header><div id="shows"></div></nav>
+<nav id="list"><header><h1>927 LIGHTS</h1><p class="small">Drag to look around. Tap a key, or type: the shows feel it.</p><p class="small links"><a href="https://github.com/coldbricks/927-lights">CODE AND HARDWARE</a><a href="https://github.com/coldbricks/927-lights/blob/main/docs/dmx.md">DMX</a><a href="https://github.com/coldbricks/927-lights/blob/main/docs/accuracy.md">HOW TRUE IS IT?</a></p><p class="small" id="roomsays" hidden>The room is made up. The light in it is what the program sends to a Keychron keyboard, Govee lamps and an Aputure light at the ceiling.</p><select id="theme" title="Theme" aria-label="Theme"></select></header><div id="shows"></div></nav>
 <script type="text/plain" id="worker">/*WORKER*/</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
 <script>/*PACK*/</script>

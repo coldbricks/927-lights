@@ -75,21 +75,66 @@ input[type=text]{grid-column:2/4;min-width:0;font:inherit;color:var(--text);back
 .kind .note{color:var(--amber)}
 .kind .note:empty{display:none}
 .kind[aria-pressed=true]{border-color:var(--green)}
-.LIVE{color:var(--green)}.LOOKING,.REQUESTED,.HANDING{color:var(--cyan)}.LATE,.NOT{color:var(--amber)}.OFF{color:var(--muted)}
+.desk{display:grid;gap:8px;grid-template-columns:1.3fr repeat(6,1fr)}
+@media(max-width:900px){.desk{grid-template-columns:repeat(auto-fit,minmax(128px,1fr))}}
+.strip{display:grid;grid-template-rows:auto auto 1fr auto auto;gap:7px;min-width:0;padding:10px 9px;border:1px solid var(--line);background:#05090d;text-align:center}
+.strip.main{border-color:var(--amber)}
+.strip>b{font-size:14px;letter-spacing:.08em}
+.strip.main>b{color:var(--amber)}
+.sw{min-height:28px;padding:4px 2px;text-align:center;font-size:11px;letter-spacing:.12em}
+span.sw{border:1px solid transparent;color:var(--muted)}
+.fader{position:relative;min-height:250px;margin:12px 0 10px;touch-action:none;user-select:none;cursor:ns-resize}
+.fader>*{position:absolute}
+.tick{left:0;width:26px;text-align:right;transform:translateY(50%);font-size:10px;font-style:normal;color:var(--muted)}
+.tick::after{content:"";position:absolute;left:31px;top:50%;width:7px;border-top:1px solid var(--line)}
+.rail{left:calc(50% - 2px);top:0;bottom:0;width:4px;background:var(--line)}
+.band{left:calc(50% - 2px);width:4px;background:var(--amber)}
+.grip{left:calc(50% - 21px);width:42px;height:18px;padding:0;margin-bottom:-9px;border:1px solid var(--amber);background:linear-gradient(#1a2731,#0a1219 45%,var(--amber) 45% 55%,#0a1219 55%,#1a2731);cursor:ns-resize;touch-action:none}
+.grip.lo{height:12px;margin-bottom:-6px;border-color:var(--cyan);background:linear-gradient(#0a1219 40%,var(--cyan) 40% 60%,#0a1219 60%)}
+.vu{right:4px;top:0;bottom:0;width:13px;overflow:hidden;border:1px solid var(--line);background:#0a1219}
+.vu i{position:absolute;left:0;right:0;bottom:0;transform-origin:bottom;will-change:transform}
+.avg{height:100%;background:var(--green);transform:scaleY(0)}
+.peak{height:2px;background:var(--text)}
+.strip output{font-variant-numeric:tabular-nums}
+.strip output em{font-style:normal;color:var(--cyan)}
+.con{grid-template-columns:1fr;gap:2px;margin:0;font-size:11px;text-align:center}
+.con input{margin:0}
+#dark{text-align:center;font-weight:700;letter-spacing:.14em;padding:14px 4px}
+#dark[aria-pressed=true]{color:var(--text);border-color:var(--red);background:var(--red)}
+#dark[aria-pressed=true]::after{content:none}
+.dmx{display:grid;gap:14px;grid-template-columns:1fr 1fr;align-items:start}
+@media(max-width:820px){.dmx{grid-template-columns:1fr}}
+.dmx>div{display:grid;gap:8px}
+.dmx label{grid-template-columns:150px 1fr;margin:0}
+.dmx input[type=number],.dmx input[type=text]{grid-column:2;width:100%;font:inherit;color:var(--text);background:#05090d;border:1px solid var(--line);padding:8px}
+.sheet{width:100%;border-collapse:collapse;font-size:12px;color:var(--muted)}
+.sheet td{padding:3px 8px;border-top:1px solid var(--line);vertical-align:top}
+.sheet td:first-child{width:1%;white-space:nowrap;color:var(--cyan);font-variant-numeric:tabular-nums}
+.sheet td:nth-child(2){color:var(--text)}
+.lamp.dark{border-color:var(--line);color:var(--muted);background:#000}
+.lamp small{display:block;color:var(--amber);font-size:10px}
+.LIVE{color:var(--green)}.LOOKING,.REQUESTED,.HANDING,.GOING,.SENDING,.LISTENING{color:var(--cyan)}.LATE,.NOT{color:var(--amber)}.OFF{color:var(--muted)}
 </style></head><body><main>
 <header><h1>COLDBRICKS<small>927 LIGHTS | SCAR 18 / EICAS</small></h1>
 <div class="chips"><span class="chip">SMOOTH <b id="hz">--</b></span><span class="chip">KEYS <b id="kb">--</b></span><span class="chip">LID <b id="lidhz">--</b></span></div></header>
 <div id="alert" role="status"></div>
+<section><h2>Desk</h2><div class="desk" id="desk"></div>
+<p class="hint">Amber is how bright a zone gets, cyan is how dark. Drag a grip or use the wheel, hold Shift for small steps, double-click for normal. CONTRAST makes the dark parts darker and leaves the bright ones alone. The green bar is what the lights get right now.</p></section>
 <section><h2>Lid / AniMe Vision</h2><canvas id="lid" aria-label="Live lid preview"></canvas>
 <div class="levelbar"><button class="tog" id="level">LEVEL HORIZON</button><p id="levelnow" role="status"></p></div>
 <div class="pick" id="levels"></div></section>
 <section><h2>Keys + light bar</h2><canvas id="keys" aria-label="Live keyboard preview"></canvas></section>
 <section><h2>Room</h2><div class="room"><div id="map"><canvas id="ring" aria-hidden="true"></canvas></div><div>
 <div class="kinds" id="kinds"></div>
-<label>AROUND YOU<input type="range" id="room" min="2" max="100"><output></output></label>
-<label>CEILING<input type="range" id="ceiling" min="1" max="100"><output></output></label>
-<label>YOUR FACE<input type="range" id="face" min="2" max="100"><output></output></label>
 <p class="hint" id="maphint"></p></div></div></section>
+<section><h2>DMX</h2><div class="dmx"><div id="dmxout">
+<label>FIRST UNIVERSE<input type="number" id="dmx_universe" min="1" max="63990" step="1"></label>
+<label>SEND TO<input type="text" id="dmx_to" maxlength="15" placeholder="EVERYBODY WHO LISTENS" aria-describedby="dmxhint"></label>
+<table class="sheet" id="outsheet"></table>
+<p class="hint" id="dmxhint" style="margin:0">Leave SEND TO empty for multicast, or type the address of one DMX node. On Wi-Fi one address is much easier on the network.</p></div>
+<div><button class="kind" id="desk-in"><b>DMX IN</b><i class="word" style="font-style:normal"></i><span class="about">A lighting desk runs the show: its faders move these, or it paints every lamp itself.</span><span class="note"></span></button>
+<label>FIRST UNIVERSE<input type="number" id="desk_universe" min="1" max="63990" step="1"></label>
+<table class="sheet" id="insheet"></table></div></div></section>
 <section><h2>Scenes<span id="info" role="status"></span></h2>
 <div class="tourbar"><button class="tog" id="tour">TOUR</button><label>STAY<input type="range" id="stay" min="8" max="180" step="1"><output></output></label><p id="starred"></p></div>
 <div class="scenes" id="scenes"></div></section>
@@ -108,9 +153,7 @@ input[type=text]{grid-column:2/4;min-width:0;font:inherit;color:var(--text);back
 <div class="togs three"><button class="tog" id="textall">SHOW ON EVERY SCENE</button><button class="tog" id="caps">ALL CAPS</button>
 <button class="tog" id="slant">SLANT</button><button class="tog" id="sharp">SHARP EDGES</button><button id="restyle">RESET STYLE</button></div></section>
 <div class="row">
-<section><h2>Levels + color</h2>
-<label>KEYS<input type="range" id="bright" min="5" max="100"><output></output></label>
-<label>LID<input type="range" id="lidl" min="0" max="100"><output></output></label>
+<section><h2>Speed + color</h2>
 <label>SPEED<input type="range" id="speed" min="25" max="250" step="5"><output></output></label>
 <label>HUE<input type="range" id="hue" min="0" max="360" step="5"><output></output></label>
 <label>COLOR<input type="range" id="sat" min="0" max="150" step="5"><output></output></label>
@@ -122,10 +165,10 @@ input[type=text]{grid-column:2/4;min-width:0;font:inherit;color:var(--text);back
 </div></main>
 <script>
 const $=id=>document.getElementById(id),N=117,L=810;let sock,lost=false;
-const MOST=300;let lay,state={},target=new Float32Array(3*N+L+MOST),show=new Float32Array(3*N+L+MOST),busy=-1e9,up=false,room=[],drag=null;
-const TOGS=['rings','flip','on','textall','caps','slant','sharp','tour','level'],PICKS=[['fonts','font'],['effects','fx'],['motions','motion'],['letters','letters']],pct=v=>Math.round(v)+'%';
-const DIALS=[['bright','bright',100,pct],['lidl','lid',100,pct],['speed','speed',100,v=>(v/100).toFixed(2)+'x'],['hue','hue',1,v=>v+'\u00b0'],['sat','sat',100,pct],
-  ['size','size',1,v=>v.toFixed(1)],['tspeed','tspeed',1,v=>v+''],['spacing','spacing',1,v=>v+''],['weight','weight',100,pct],['stay','stay',1,v=>v+' s'],['room','room',100,pct],['ceiling','ceiling',100,pct],['face','face',100,pct]];
+const MOST=313;let lay,state={},target=new Float32Array(3*N+L+MOST),show=new Float32Array(3*N+L+MOST),busy=-1e9,up=false,room=[],drag=null;
+const TOGS=['rings','flip','on','dark','textall','caps','slant','sharp','tour','level'],PICKS=[['fonts','font'],['effects','fx'],['motions','motion'],['letters','letters']],pct=v=>Math.round(v)+'%';
+const DIALS=[['speed','speed',100,v=>(v/100).toFixed(2)+'x'],['hue','hue',1,v=>v+'\u00b0'],['sat','sat',100,pct],
+  ['size','size',1,v=>v.toFixed(1)],['tspeed','tspeed',1,v=>v+''],['spacing','spacing',1,v=>v+''],['weight','weight',100,pct],['stay','stay',1,v=>v+' s']];
 const alertBox=m=>{$('alert').textContent=m||'';$('alert').classList.toggle('on',!!m)};
 async function set(c){Object.assign(state,c);busy=performance.now();paint();
   try{await fetch('/set',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)})}catch{alertBox('NO LINK TO ENGINE')}}
@@ -141,8 +184,41 @@ function paint(){
   for(const[id,k,by,show]of DIALS){const e=$(id);if(document.activeElement!==e||!e.matches(':active'))e.value=state[k]*by;e.nextElementSibling.textContent=show(+e.value)}
   for(const[box,k]of PICKS)for(const b of $(box).children)b.setAttribute('aria-pressed',b.dataset.id===state[k]);
   for(const b of $('levels').children)b.setAttribute('aria-pressed',b.dataset.id===state.scene);
+  for(const s of Object.values(strips))s.paint();
   if(state.airport)$('airport').value=state.airport;
+  for(const id of['dmx_universe','desk_universe','dmx_to'])if(document.activeElement!==$(id))$(id).value=id==='dmx_to'?state[id]??'':Math.round(state[id]??1);sheets();
   if(document.activeElement!==$('text'))$('text').value=state.text??''}
+// ---- the desk: one master over everything, and for every zone how bright and how dark it may get. The scale is what the eye sees, the numbers are what the lamp is told.
+const strips={},ZONE={keychron:'board',govee:'room',sky:'ceiling',litra:'face'},SCALE=[0,1,5,10,25,50,100];let waits=null,later=0;
+/** Many small changes in a row, as from a finger on a fader: shown at once, sent 30 times a second. */
+function soft(c){const{places,...plain}=c,old=waits?.places||{};waits={...waits,...plain};if(places)waits.places={...old,...Object.fromEntries(Object.entries(places).map(([i,p])=>[i,{...old[i],...p}]))};
+  Object.assign(state,plain);busy=performance.now();paint();later||=setTimeout(()=>{later=0;const w=waits;waits=null;set(w)},33)}
+const amount=v=>(v<.0995?(100*v).toFixed(1):Math.round(100*v))+'%';
+function strip(z){const main=z.id==='master',top=main?'master':z.top,low=z.id+'_low',con=main?'contrast':z.id+'_contrast',kind=Object.keys(ZONE).find(k=>ZONE[k]===z.id),up=v=>main?v:Math.sqrt(v),down=p=>main?p:p*p;
+  const e=document.createElement('div');e.className='strip'+(main?' main':'');
+  e.innerHTML=`<b>${z.name}</b><${kind?'button':'span'} class="sw"></${kind?'button':'span'}><div class="fader">${(main?[0,25,50,75,100]:SCALE).map(v=>`<i class="tick" style="bottom:${100*up(v/100)}%">${v}</i>`).join('')}<i class="rail"></i><i class="band"></i>${main?'':'<button class="grip lo" role="slider"></button>'}<button class="grip hi" role="slider"></button><i class="vu"><i class="avg"></i><i class="peak"></i></i></div><output></output><label class="con"><span></span><input type="range" min="30" max="300" step="5" aria-label="Contrast of ${z.name}"></label>`+(main?'<button class="tog" id="dark">BLACKOUT</button>':'');
+  const f=e.querySelector('.fader'),hi=e.querySelector('.hi'),lo=e.querySelector('.lo'),sw=e.querySelector('.sw'),knob=e.querySelector('input');let held=null;
+  const put=(which,p)=>{let v=down(Math.min(Math.max(p,0),1));v=v<.1?Math.round(v*1000)/1000:Math.round(v*100)/100;soft(which==='lo'?{[low]:v,...(v>state[top]?{[top]:v}:{})}:{[top]:v,...(!main&&v<state[low]?{[low]:v}:{})})};
+  const near=y=>{if(main)return'hi';const r=f.getBoundingClientRect(),p=1-(y-r.top)/r.height;return Math.abs(p-up(state[low]))<Math.abs(p-up(state[top]))?'lo':'hi'},now=w=>up(state[w==='lo'?low:top]);
+  f.onpointerdown=v=>{const w=v.target===lo?'lo':v.target===hi?'hi':near(v.clientY);f.setPointerCapture(v.pointerId);held={w,p:now(w),y:v.clientY}};               // a click never jumps: these can be very bright lights
+  f.onpointermove=v=>{if(!held)return;held.p+=(held.y-v.clientY)/f.clientHeight*(v.shiftKey?.2:1);held.y=v.clientY;put(held.w,held.p)};f.onpointerup=f.onpointercancel=()=>held=null;
+  f.ondblclick=v=>{const w=v.target===lo?'lo':'hi';soft({[w==='lo'?low:top]:lay.defaults[w==='lo'?low:top]})};
+  f.addEventListener('wheel',v=>{v.preventDefault();const w=near(v.clientY);put(w,now(w)-Math.sign(v.deltaY)*(v.shiftKey?.005:.02))},{passive:false});
+  for(const[g,w]of[[hi,'hi'],[lo,'lo']])if(g){g.setAttribute('aria-label',`${z.name}: ${w==='hi'?main?'brightness':'brightest':'darkest'}`);g.onkeydown=v=>{const by={ArrowUp:.01,ArrowRight:.01,ArrowDown:-.01,ArrowLeft:-.01,PageUp:.1,PageDown:-.1}[v.key];if(by){v.preventDefault();v.stopPropagation();put(w,now(w)+by)}}}
+  knob.oninput=()=>soft({[con]:knob.value/100});knob.ondblclick=()=>soft({[con]:1});if(kind)sw.onclick=()=>$('kind-'+kind)?.click();
+  $('desk').append(e);
+  strips[z.id]={say(w,on){sw.textContent=w;sw.className='sw '+w.split(' ')[0];if(kind)sw.setAttribute('aria-pressed',on)},meter(a,p){e.querySelector('.avg').style.transform=`scaleY(${a})`;e.querySelector('.peak').style.transform=`translateY(${-p*(f.clientHeight-4)}px)`},
+    paint(){const h=up(state[top]??0),l=main?0:up(state[low]??0),n=e.querySelector('output');for(const[g,p,v]of[[hi,h,state[top]],[lo,l,state[low]]])if(g){g.style.bottom=100*p+'%';g.setAttribute('aria-valuenow',Math.round(1000*v)/10);g.setAttribute('aria-valuetext',amount(v))}
+      const b=e.querySelector('.band').style;b.bottom=100*l+'%';b.height=100*Math.max(h-l,0)+'%';n.innerHTML=main?state.dark?'BLACKOUT':amount(state.master):`<em>${amount(state[low]??0)}</em> to ${amount(state[top]??0)}`;
+      if(!knob.matches(':active'))knob.value=100*(state[con]??1);e.querySelector('.con span').textContent='CONTRAST '+(state[con]??1).toFixed(2)}}}
+function meters(){let at=3*N+L+3*room.reduce((a,k)=>a+k.lamps.length,0);for(const z of lay.zones){strips[z.id]?.meter(show[at]/255,show[at+1]/255);at+=2}strips.master?.meter(show[at]/255,show[at]/255)}
+// ---- DMX: what goes out on which channel, and what a desk may move
+function sheet(id,rows){$(id).replaceChildren(...rows.map(r=>{const t=document.createElement('tr');for(const c of r){const d=document.createElement('td');d.textContent=c;t.append(d)}return t}))}
+function sheets(){const u=Math.round(state.dmx_universe),v=Math.round(state.desk_universe);if(sheets.at===u+'|'+v)return;sheets.at=u+'|'+v;
+  sheet('outsheet',[[`${u} / 1`,'KEYS, LIGHT BAR, LOGO','117 lamps, red green blue'],[`${u+1} / 1`,'LID','the first 512 LEDs'],[`${u+2} / 1`,'LID','the other 298'],...['AHEAD','FRONT RIGHT','RIGHT','BACK RIGHT','BEHIND YOU','BACK LEFT','LEFT','FRONT LEFT','CEILING'].map((n,i)=>[`${u+3} / ${1+3*i}`,n,'red green blue']),[`${u+3} / 28`,'LIGHT ON YOU','brightness, then warm to cold'],[`${u+3} / 101`,'ALL NINE AGAIN','16 bits: coarse, fine']]);
+  sheet('insheet',[...lay.channels.map(([n,t],i)=>[`${v} / ${i+1}`,n,t]),[`${v+1} to ${v+3}`,'A PICTURE','the same three universes DMX OUT sends']])}
+function deskIn(d){const w=$('desk-in').querySelector('.word'),on=!!state.desk,fresh=performance.now()-(asked.desk??-1e9)<900,t=fresh&&on!==d.on?'REQUESTED':d.word;$('desk-in').setAttribute('aria-pressed',on);
+  w.className='word '+t.split(' ')[0];w.textContent=t+(d.seen&&t!=='OFF'?` | ${d.picture?'PICTURE':'FADERS'} FROM ${d.name.toUpperCase()} | LAST REPORTED ${clock(d.seen)}`:'');$('desk-in').querySelector('.note').textContent=d.note?d.note[0].toUpperCase()+d.note.slice(1)+'.':''}
 // ---- the room: what plays along, and where each lamp stands around the laptop. 0 is straight ahead, 90 is right.
 const lamps=()=>room.flatMap(k=>k.lamps.map((l,n)=>({...l,kind:k.id,x:(n+1)/(k.lamps.length+1)}))),asked={};
 const clock=t=>t?new Date(t*1000).toLocaleTimeString('en-US',{hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
@@ -150,16 +226,16 @@ const spot=l=>l.kind==='sky'?[l.x,.085]:[.5+.37*Math.sin(l.at*Math.PI/180),.54-.
 function rooms(list){room=list;
   for(const k of list){let b=$('kind-'+k.id);
     if(!b){b=document.createElement('button');b.className='kind';b.id='kind-'+k.id;b.innerHTML='<b></b><i class="word" style="font-style:normal"></i><span class="about"></span><span class="note"></span>';
-      b.querySelector('b').textContent=k.name;b.querySelector('.about').textContent=k.about;b.onclick=()=>{asked[k.id]=performance.now();set({[k.id]:!state[k.id]});rooms(room)};$('kinds').append(b)}
+      b.querySelector('b').textContent=k.name;b.querySelector('.about').textContent=k.about;b.onclick=()=>{asked[k.id]=performance.now();set({[k.id]:!state[k.id]});rooms(room)};k.id==='dmx'?$('dmxout').prepend(b):$('kinds').append(b)}
     const on=!!state[k.id],fresh=performance.now()-(asked[k.id]??-1e9)<900,w=fresh&&(on!==(k.word!=='OFF'))?'REQUESTED':k.word,e=b.querySelector('.word');
-    b.setAttribute('aria-pressed',on);e.className='word '+w.split(' ')[0];e.textContent=w+(k.seen&&w!=='OFF'?' | LAST REPORTED '+clock(k.seen):'');b.querySelector('.note').textContent=k.note?k.note[0].toUpperCase()+k.note.slice(1)+'.':''}
+    b.setAttribute('aria-pressed',on);strips[ZONE[k.id]]?.say(w,on);e.className='word '+w.split(' ')[0];e.textContent=w+(k.seen&&w!=='OFF'?(k.id==='dmx'?' | LAST SENT ':' | LAST REPORTED ')+clock(k.seen):'');b.querySelector('.note').textContent=k.note?k.note[0].toUpperCase()+k.note.slice(1)+'.':''}
   const all=lamps();
   const box=$('map');for(const e of box.querySelectorAll('.lamp'))if(!all.some(l=>l.id===e.dataset.id))e.remove();
   for(const l of all){let e=[...box.querySelectorAll('.lamp')].find(e=>e.dataset.id===l.id);
     if(!e){e=document.createElement('button');e.className='lamp';e.dataset.id=l.id;box.append(e);grab(e)}
-    if(drag?.id===l.id)l.at=drag.at;const[x,y]=spot(l);e.style.left=x*100+'%';e.style.top=y*100+'%';e.textContent=l.name;e.classList.toggle('late',l.late);
-    e.setAttribute('aria-pressed',l.on);e.title=(l.on?'Plays. ':'Does not play. ')+(l.seen?'Last reported '+clock(l.seen):'Has not reported yet')+'. Double-click to rename.'}
-  $('maphint').textContent=all.length?'Click a lamp to let it play or to leave it alone. Drag it to where it stands in your room, with the laptop in the middle (arrow keys work too). Double-click gives it a name. When a show ends, every lamp gets its own light back.':'Switch on what you have. Lamps show up here, and none of them plays before you pick it.'}
+    if(drag?.id===l.id)l.at=drag.at;const[x,y]=spot(l);e.style.left=x*100+'%';e.style.top=y*100+'%';const t=l.name+'|'+l.trim;if(e.dataset.t!==t){e.dataset.t=t;e.textContent=l.name;if(l.trim!==1){const s=document.createElement('small');s.textContent=Math.round(100*l.trim)+'%';e.append(s)}}e.classList.toggle('late',l.late);e.classList.toggle('dark',!l.on&&l.dark);
+    e.setAttribute('aria-pressed',l.on);e.title=(l.on?'Plays. ':l.dark?'Dark. ':'Left alone. ')+(l.seen?'Last reported '+clock(l.seen):'Has not reported yet')+'. Wheel: brighter or darker than the others. Double-click: rename.'}
+  $('maphint').textContent=all.length?'Click a lamp and it plays. Click again and it goes dark. A lamp you never clicked is left alone. Drag it to where it stands in your room, with the laptop in the middle. The wheel trims it against the others, double-click gives it a name (arrow keys work too). When the whole show ends, every lamp that still plays gets its own light back.':'Switch on what you have. Lamps show up here, and none of them plays before you pick it.'}
 const mark=(id,p)=>{const l=room.flatMap(k=>k.lamps).find(l=>l.id===id);if(l)Object.assign(l,p);set({places:{[id]:p}});rooms(room)};
 function grab(e){const id=e.dataset.id,me=()=>lamps().find(l=>l.id===id);let moved=0,x0=0,y0=0;
   e.onpointerdown=v=>{if(me()?.kind==='sky')return;e.setPointerCapture(v.pointerId);drag={id,at:me().at};moved=0;x0=v.clientX;y0=v.clientY};
@@ -169,7 +245,9 @@ function grab(e){const id=e.dataset.id,me=()=>lamps().find(l=>l.id===id);let mov
   e.onclick=v=>{if(moved>=5){moved=0;return}if(v.detail<2)mark(id,{on:!me().on})};
   e.ondblclick=()=>{const l=me(),i=document.createElement('input');i.type='text';i.maxLength=24;i.value=l.name;i.setAttribute('aria-label','Name of this lamp');i.style.cssText=`position:absolute;left:${e.style.left};top:${e.style.top};transform:translate(-50%,-50%);width:130px;z-index:2`;
     $('map').append(i);i.focus();i.select();let done=false;const end=ok=>{if(done)return;done=true;i.remove();mark(id,ok&&i.value.trim()?{name:i.value.trim(),on:true}:{on:true})};i.onblur=()=>end(true);i.onkeydown=v=>{v.stopPropagation();if(v.key==='Enter')end(true);if(v.key==='Escape')end(false)}};
-  e.onkeydown=v=>{const by={ArrowRight:5,ArrowLeft:-5}[v.key];if(by&&me().kind!=='sky'){v.preventDefault();v.stopPropagation();mark(id,{at:(me().at+by+360)%360})}}}
+  const trim=by=>{const l=me(),t=Math.round(Math.min(Math.max(l.trim+by,0),2)*100)/100;for(const k of room)for(const m of k.lamps)if(m.id===id)m.trim=t;soft({places:{[id]:{trim:t}}});rooms(room)};
+  e.addEventListener('wheel',v=>{v.preventDefault();trim(-Math.sign(v.deltaY)*(v.shiftKey?.01:.05))},{passive:false});
+  e.onkeydown=v=>{const by={ArrowRight:5,ArrowLeft:-5}[v.key],t={ArrowUp:.05,ArrowDown:-.05}[v.key];if(t){v.preventDefault();v.stopPropagation();trim(t)}if(by&&me().kind!=='sky'){v.preventDefault();v.stopPropagation();mark(id,{at:(me().at+by+360)%360})}}}
 function drawRoom(){const x=fit($('ring'),1),all=lamps(),rgb=n=>{const o=3*N+L+3*n;return[show[o],show[o+1],show[o+2]].map(Math.round)};
   x.globalCompositeOperation='lighter';
   all.forEach((l,n)=>{if(!l.on)return;const[a,b]=spot(drag?.id===l.id?{...l,at:drag.at}:l),c=rgb(n).join(),big=l.kind==='sky'?620:330,g=x.createRadialGradient(a*1e3,b*1e3,0,a*1e3,b*1e3,big);
@@ -179,7 +257,8 @@ function drawRoom(){const x=fit($('ring'),1),all=lamps(),rgb=n=>{const o=3*N+L+3
   for(const b of lay.bar){x.fillStyle=col(b.i);x.beginPath();x.arc(ox+b.x*S,oy+b.y*S,7,0,7);x.fill()}
   for(const k of lay.keys){x.fillStyle=col(k.i);x.fillRect(ox+(k.x-k.w/2)*S+.6,oy+(k.y-k.h/2)*S+.6,k.w*S-1.2,k.h*S-1.2)}}
 function status(s){up=true;if(performance.now()-busy>600){state=s.state;paint()}
-  $('info').textContent=s.info||'';if(s.room)rooms(s.room);
+  $('info').textContent=s.info||'';if(s.room)rooms(s.room);if(s.desk)deskIn(s.desk);
+  for(const[z,hz]of[['keys',s.kb],['lid',s.lid]])strips[z]?.say(s.laptop===false?'NO SCAR 18':hz?`LIVE ${hz}Hz`:'OFF');strips.master?.say(s.state.dark?'EVERYTHING DARK':'OVER EVERYTHING');
   $('kb').textContent=s.laptop===false?'NO SCAR 18':s.kb?s.kb+'Hz':'OFF';$('kb').style.color=$('lidhz').style.color=s.laptop===false?'var(--muted)':'';$('lidhz').textContent=s.laptop===false?'--':s.lid?s.lid+'Hz':'OFF';alertBox(s.error?'CAUTION: '+s.error.toUpperCase():'')}
 function link(){if(document.hidden||sock?.readyState<2)return;const w=sock=new WebSocket(`ws://${location.host}/ws`);w.binaryType='arraybuffer';
   w.onmessage=e=>{if(typeof e.data==='string')status(JSON.parse(e.data));else target.set(new Uint8Array(e.data,0,Math.min(e.data.byteLength,target.length)))};
@@ -207,13 +286,14 @@ function draw(){
     x.fillStyle='#0a0f14';x.beginPath();x.roundRect(l,t,w,h,5);x.fill();
     x.fillStyle=col(k.i);x.globalAlpha=.88;x.fill();x.globalAlpha=1;
     if(k.n){x.fillStyle=(show[i]*.3+show[i+1]*.6+show[i+2]*.1)>110?'#000b':'#fff9';x.font=(k.n.length>2?10:13)+'px Consolas';x.textAlign='center';x.textBaseline='middle';x.fillText(k.n,l+w/2,t+h/2)}}
-  drawRoom();
+  drawRoom();meters();
 }
 let last=performance.now(),avg=0,tick=0;
 function loop(now){const dt=Math.min(now-last,100);last=now;avg=avg?avg*.97+dt*.03:dt;
   const k=1-Math.exp(-dt/12);for(let i=0;i<show.length;i++)show[i]+=(target[i]-show[i])*k;
   draw();if(++tick%30===0)$('hz').textContent=Math.round(1000/avg)+'Hz';requestAnimationFrame(loop)}
 (async()=>{lay=await(await fetch('/layout')).json();
+  strip({id:'master',name:'MASTER'});lay.zones.forEach(strip);
   let head;lay.scenes.forEach(s=>{if(s.group!==head){const h=document.createElement('div');h.className='group';h.textContent=head=s.group;$('scenes').append(h)}
     const b=document.createElement('button');b.className='scene';b.dataset.id=s.id;b.style.setProperty('--a',s.accent.join());
     const t=document.createElement('b');t.textContent=s.name;const d=document.createElement('span');d.textContent=s.tag+(s.private?' (never comes up by itself)':'');b.append(t,d);b.onclick=()=>set({scene:s.id});
@@ -229,6 +309,8 @@ function loop(now){const dt=Math.min(now-last,100);last=now;avg=avg?avg*.97+dt*.
   addEventListener('keydown',e=>{if(games.includes(state.scene)&&!e.target.matches('input[type=text],select')&&(/^(Arrow|Space$|Key[WASD]$)/.test(e.code)||state.scene==='desk'&&!e.ctrlKey&&!e.altKey&&/^(F\d+|Tab|Enter|Backspace)$/.test(e.code)))e.preventDefault()},true);
   let typing;$('text').oninput=e=>{clearTimeout(typing);typing=setTimeout(()=>set({text:e.target.value}),350)};
   for(const k of TOGS)$(k).onclick=()=>set({[k]:!state[k]});
+  $('desk-in').onclick=()=>{asked.desk=performance.now();set({desk:!state.desk})};for(const id of['dmx_universe','desk_universe'])$(id).onchange=e=>e.target.value&&set({[id]:+e.target.value});
+  $('dmx_to').onchange=e=>{const v=e.target.value.trim(),ok=!v||/^(10|127|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(v)&&/^\d+(\.\d+){3}$/.test(v);e.target.setCustomValidity(ok?'':'An address in your own network, like 10.0.0.50');e.target.reportValidity();if(ok)set({dmx_to:v})};
   $('quit').onclick=()=>fetch('/stop',{method:'POST'}).catch(()=>{});
   link();requestAnimationFrame(loop)})();
 </script></body></html>

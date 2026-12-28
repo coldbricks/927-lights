@@ -26,8 +26,9 @@ def stand_in(name, **have):
 
 
 stand_in("aiohttp", web=Anything(), WSMsgType=Anything())
-stand_in("lights.outputs", laptop=Anything())
+stand_in("lights.outputs", laptop=Anything(), forget_dark=lambda: None)
 stand_in("lights.outputs.laptop", ours=lambda: True, Keyboard=Anything, Lid=Anything, Nobody=Anything)
+stand_in("lights.desk", Desk=type("Desk", (Anything,), dict(painted=lambda self: None)), CHANNELS=[], private=lambda a: False)              # nor a lighting desk
 stand_in("lights.rig", KINDS={}, Rig=Anything, hand_back=Anything())          # no lights around the laptop in here
 import numpy as np  # noqa: E402
 from lights import engine  # noqa: E402
@@ -90,10 +91,10 @@ class Around:
         self.room.place(self.AT)
         self.now = [np.zeros((n, 3)) for n in (len(room.BOARD), len(self.AT), 1)]
 
-    def step(self, light, real):
+    def step(self, light, real, gain):
         ring, sky, _ = self.room.step(light, real)
         lit, hs, level = self.board(room.TO_BOARD @ np.minimum(light, 1), real)
-        for k, new in enumerate((room.from_hs(hs, level) * lit[:, None], ring, sky[None])):
+        for k, new in enumerate((room.from_hs(hs, level) * lit[:, None] * gain, ring * gain, sky[None] * gain)):
             self.due[k] -= real
             if self.due[k] <= 0:
                 self.now[k], self.due[k] = new.copy(), max(self.due[k] + self.PACE[k], 0)
@@ -144,7 +145,7 @@ def frame(dt, new, held, x, y):
     real = min(dt, .1)
     out, lid = E.render(real)
     keys, lid = lamps.step(*E.bytes(out, lid), real)
-    return keys.tobytes() + lid.tobytes() + (around[0].step(np.minimum(out ** engine.GAMMA_KEYS * E.scene.punch, 1), real) if around[0] else b"")
+    return keys.tobytes() + lid.tobytes() + (around[0].step(E.light(out), real, E.master.gain) if around[0] else b"")
 
 
 def struck():

@@ -10,13 +10,15 @@ How fast is measured on the real thing, not promised. Where nobody has tried it 
 | **Aputure and amaran** | the ceiling is the sky over the picture | the WebSocket of the amaran Desktop app, on your own PC | 5 | two STORM 400x |
 | **Logitech Litra Glow** | the light on your face, as warm and as bright as the show | USB, HID++ | 10 | Litra Glow |
 | **Stream Deck** | the whole deck is one picture, and six dials run the show | a plugin for Elgato's app | 60, against a stand-in for the app | not on a real one yet |
+| **DMX** | the show as four universes for stage lights, DMX nodes and WLED, and a lighting desk may run it: [docs/dmx.md](dmx.md) | sACN (E1.31) on your own network | 44 | another sACN program, both ways. No real light yet |
 | **Yours** | everything above goes through one small class, and the running show is there for any program | [Python](#add-a-light) or [HTTP and WebSocket](api.md) | 100 | |
 
 ## Nothing stays behind
 
 - Everything except the laptop is **off until you switch it on** in the panel. A lamp in the room only plays if you picked it.
-- Before the first change, the program asks a light how it is set and **writes that to disk**. When the show ends, the light goes back to that, and where a light can answer, the program checks that it did. If the PC crashes in between, the note is still there: `python -m lights --release` puts everything back.
-- Every light has a brightness limit of its own, and the limits start low: 30 percent around you, 10 percent at the ceiling, 10 percent in your face.
+- **Switched off means dark.** A lamp that you take out of a running show, or a whole kind that you switch off, goes black and stays black. It does not jump back to bright white in the middle of the night.
+- Before the first change, the program asks a light how it is set and **writes that to disk**. When the show ends, a light that still plays goes back to that, and where a light can answer, the program checks that it did. If the PC crashes in between, the note is still there: `python -m lights --release` puts everything back.
+- Every zone has a brightness limit of its own, and the limits start low: 30 percent around you, 10 percent at the ceiling, 10 percent in your face. [The desk](dmx.md#the-desk) has a fader for each, a trim for every lamp, and one master over all of them.
 - No lamp comes up more than **three times in a second**. Each one counts by itself, because a lamp next to you lights a whole wall.
 - One light that is asleep, unplugged or slow never holds up the others. Each kind runs on a thread of its own.
 
@@ -42,12 +44,15 @@ Other Keychrons with the same commands are recognized and left alone, because th
 
 Switch on **LAN Control** once for every light: Govee Home app, the light, settings, LAN Control. Then turn on GOVEE in the panel, and every light that answers appears on a map of the room. Drag it to where it really stands, give it a name, and switch it on.
 
+![The map of the room in the panel: every lamp where it really stands, in the color it shows right now](room.webp)
+
+
 - Only one program on a PC can hear Govee's answers (port 4002). If another one has that port, this one leaves the lights alone, because it could not put them back.
 - A light that was playing one of Govee's own scenes comes back in a plain color. The interface tells the color of a light, but not which scene it plays.
 
 ## Aputure and amaran lights
 
-Keep the **amaran Desktop** app open on this PC, with the lights connected. It has a WebSocket for other programs on the same machine and passes everything on by Bluetooth ([its description](https://tools.sidus.link/openapi/docs/protocol)). One light takes one command every 200 milliseconds, so this is for slow light: skies, sunsets, the glow of a storm. These are powerful lamps. Mind the CEILING slider.
+Keep the **amaran Desktop** app open on this PC, with the lights connected. It has a WebSocket for other programs on the same machine and passes everything on by Bluetooth ([its description](https://tools.sidus.link/openapi/docs/protocol)). One light takes one command every 200 milliseconds, so this is for slow light: skies, sunsets, the glow of a storm. These are powerful lamps. Mind the CEILING fader.
 
 ## Litra Glow
 
@@ -55,13 +60,13 @@ White only, 20 to 250 lumens and 2700 to 6500 kelvin. It takes the brightness of
 
 ## Stream Deck
 
-`python streamdeck/build.py --install` builds the plugin and hands it to the Stream Deck app, which asks before it installs. It needs no packages, and it only talks to the program on your own PC.
+Get `927-lights.streamDeckPlugin` from the [latest release](https://github.com/coldbricks/927-lights/releases/latest) and double-click it. The Stream Deck app asks before it installs. Or build it yourself: `python streamdeck/build.py --install`. It needs no packages, and it only talks to the program on your own PC.
 
 ![The whole Stream Deck + XL as one picture](streamdeck.webp)
 
 - **Whole deck** turns a Stream Deck + XL into one picture: all 36 keys, the strip, and what would be behind the gaps. There is not a word on it. Press a key and a ring runs out from there. Hold it, and your own page is back. A dial says what it does while you turn it. The same key can open a second page instead, with the lid on two rows, nine shows and the switches. The app installs both pages when you press it for the first time, and asks first.
 - **Picture**: a key as a window into the show, for your own pages. Put it on many keys and they become one picture, the lid or the keyboard.
-- **Show**, **Switch** and **Dial** run everything the panel runs. What a key says is what the light really does: on its way is cyan, on is green, trouble is amber.
+- **Show**, **Switch** and **Dial** run everything the panel runs. A dial can be the master: turn it for the brightness of everything, the deck included, and push it for a blackout. What a key says is what the light really does: on its way is cyan, on is green, trouble is amber.
 
 **Trouble?** Put an empty file called `log.txt` into `%APPDATA%\Elgato\StreamDeck\Plugins\com.coldbricks.lights927.sdPlugin`. The plugin then writes down how fast it is and what goes wrong.
 

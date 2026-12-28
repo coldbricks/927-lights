@@ -6,7 +6,6 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const $ = i => document.getElementById(i), un = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
-const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const LAY = window.LAYOUT, N = 117, LEDS = LAY.lid.length, MM = v => v / 100;       // 1 unit is 100 mm
 
 // ---- the laptop: 399 x 298 mm, every key and every light where it really is ------------------------------
@@ -307,6 +306,9 @@ $('go').onclick = () => start(); $('calm').onclick = () => start(true);
 const move = by => { if (!open) return; const all = list(), i = all.findIndex(s => s.id === current); play(all[(i + by + all.length) % all.length].id); }; $('next').onclick = () => move(1); $('prev').onclick = () => move(-1);
 $('tour').onclick = () => { const on = $('tour').getAttribute('aria-pressed') !== 'true'; $('tour').setAttribute('aria-pressed', on); touring = on ? -1e9 : performance.now(); };
 $('around').onclick = () => { const on = !chamber.visible; $('around').setAttribute('aria-pressed', on); chamber.visible = on; $('roomsays').hidden = !on; want = { ...want, around: on }; };
+// the same desk the program has: one master over everything, and how steep it is between dark and bright
+for (const k of ['master', 'contrast']) { $(k).oninput = () => want = { ...want, [k]: $(k).value / 100 }; $(k).ondblclick = () => { $(k).value = 100; $(k).oninput(); }; }
+$('dark').onclick = () => { const on = $('dark').getAttribute('aria-pressed') !== 'true'; $('dark').setAttribute('aria-pressed', on); want = { ...want, dark: on }; };
 $('words').onclick = () => { const on = $('words').getAttribute('aria-pressed') !== 'true'; $('words').setAttribute('aria-pressed', on); want = { ...want, letters: on ? 'all' : 'need' }; };
 $('sides').onclick = () => { sides = (sides + 1) % 3; $('sides').textContent = ['BOTH SIDES', 'YOUR SEAT', 'THE LID'][sides]; fit(); };
 coldbricksThemes($('theme'));

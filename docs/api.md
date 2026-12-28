@@ -21,8 +21,9 @@ Binary messages on the WebSocket are pictures, one byte per value, 0 to 255:
 | 0 to 350 | red, green and blue of the 117 lamps, in the order of `/layout` (`keys`, `bar` and `logo` carry their number in `i`) |
 | 351 to 1160 | the 810 LEDs of the lid. `lid` in `/layout` has column and row of each |
 | from 1161 | red, green and blue of every Govee and every ceiling lamp, in the order of `room` in the status. A lamp that does not play is black |
+| the last 13 | the meters: average and peak of each zone, in the order of `zones` in `/layout`, then the master. This is what the lights really got, as the square root of the light |
 
-These are the colors as drawn, for a screen. The lamps themselves get them after a curve: `value ** 1.8` for keys, `value ** 1.6` for the lid.
+The colors are as drawn, for a screen, before anybody turned them down. The lamps themselves get them after a curve (`value ** 1.8` for keys, `value ** 1.6` for the lid), the range of their zone and the master.
 
 ## The status
 
@@ -37,6 +38,7 @@ Text messages are JSON, and `/set` answers with the same thing:
 | `info` | what the show says right now |
 | `error` | what is wrong, or empty |
 | `room` | every kind of light: is it wanted, is it there, when was it last heard, and its lamps |
+| `desk` | DMX in: is it wanted, is a lighting desk there, its name, when was it last heard, and does it paint a picture |
 
 ## Settings
 
@@ -44,10 +46,16 @@ Text messages are JSON, and `/set` answers with the same thing:
 |---|---|
 | `scene` | the `id` of a show, from `/layout` |
 | `on`, `tour`, `level`, `rings`, `flip` | true or false. `level`: draw horizons level with the laptop. `rings`: a ring from every key you press |
-| `bright`, `lid`, `speed`, `hue`, `sat` | numbers. The limits are in `/layout` |
-| `keychron`, `govee`, `sky`, `litra` | true or false |
-| `room`, `ceiling`, `face` | how bright those lights may get at most, 0 to 1 |
-| `places` | your lamps: `{"<id>": {"at": 90, "on": true, "name": "Shelf"}}`. `at` is degrees around the laptop, 0 is straight ahead, 90 is to the right |
+| `speed`, `hue`, `sat` | numbers. The limits are in `/layout` |
+| `keychron`, `govee`, `sky`, `litra`, `dmx` | true or false |
+| `master`, `contrast` | one fader over everything, 0 to 1, and how steep it is between dark and bright, 0.3 to 3 |
+| `dark` | true is a blackout |
+| `bright`, `lid`, `board`, `room`, `ceiling`, `face` | how bright a zone gets, 0 to 1: the keys, the lid, the Keychron, the lights around you, the ceiling, the light on you |
+| `keys_low`, `lid_low`, `board_low`, `room_low`, `ceiling_low`, `face_low` | how dark it gets, 0 to 1 |
+| `keys_contrast`, `lid_contrast`, `board_contrast`, `room_contrast`, `ceiling_contrast`, `face_contrast` | the contrast of one zone, 0.3 to 3 |
+| `places` | your lamps: `{"<id>": {"at": 90, "on": true, "trim": 1.2, "name": "Shelf"}}`. `at` is degrees around the laptop, 0 is straight ahead, 90 is to the right. `trim` is how much it gets against the others, 0 to 2 |
+| `dmx_universe`, `dmx_to` | the first of four universes that go out, and the one address that gets them, or nothing for everybody |
+| `desk`, `desk_universe` | true: a lighting desk may run the show. The first of the universes it uses |
 | `letters` | what the shows may write on the lid: `none`, `need` (live numbers and flights; the default) or `all` (captions too) |
 | `text` | your own words, up to 60 characters |
 | `stars` | a list of shows for the tour |

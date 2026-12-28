@@ -8,6 +8,7 @@ The light on you    A white lamp on the screen takes the brightness of the whole
 import json
 import math
 import numpy as np
+from lights import levels
 from lights.geometry import HERE, IS_BAR, IS_KEY, N, USAGE, X, Y
 from lights.pixels import Guard
 
@@ -160,12 +161,12 @@ class Room:
     def follow(old, new, real, rise, fall):
         return old + (new - old) * np.where(new > old, 1 - math.exp(-real / rise), 1 - math.exp(-real / fall))
 
-    def step(self, light, real):
-        """light: (117, 3) linear, 0..1. Gives ((lights, 3), (3,), (3,)), linear: the ring, the sky, and the light on you."""
+    def step(self, light, real, contrast=(1, 1, 1)):
+        """light: (117, 3) linear, 0..1. contrast: of the ring, the sky and the light on you. Gives ((lights, 3), (3,), (3,)), linear: those three."""
         light = np.clip(light, 0, 1)
         if len(self.w):
-            self.ring = self.calm[0](self.follow(self.ring, vivid(light, self.w), real, self.RISE, self.FALL), real)
-        self.sky = self.calm[1](self.follow(self.sky, vivid(light, _UP), real, self.SKY_RISE, self.SKY_FALL), real)
+            self.ring = self.calm[0](self.follow(self.ring, levels.steeper(vivid(light, self.w), contrast[0]), real, self.RISE, self.FALL), real)
+        self.sky = self.calm[1](self.follow(self.sky, levels.steeper(vivid(light, _UP), np.array(contrast[1:])[:, None]), real, self.SKY_RISE, self.SKY_FALL), real)
         return self.ring, *self.sky
 
 

@@ -217,19 +217,31 @@ def house(monkeypatch):
 
 def test_govee_plays_only_what_was_picked(house):
     a, b, c = house("127.0.0.11"), house("127.0.0.12", on=0), house("127.0.0.13"); was = [json.loads(json.dumps(x.state)) for x in (a, b, c)]
-    o = govee.Govee(); o.level = .25; o.frame = {}; o.start()
+    o = govee.Govee(); o.frame = {}; o.start()
     assert until(lambda: len(o.lights) == 3 and all(d["state"] for d in o.lights.values()) and o.seen)
     time.sleep(.2); assert not a.log and not b.log and not c.log                                             # finding a light changes nothing
-    o.frame = {"AA:127.0.0.11": (10, 20, 30), "AA:127.0.0.12": (0, 0, 255)}
+    o.frame = {"AA:127.0.0.11": (10, 20, 30, 25), "AA:127.0.0.12": (0, 0, 255, 25)}
     assert until(lambda: a.state["color"] == dict(r=10, g=20, b=30) and b.state["onOff"] == 1 and b.state["color"]["b"] == 255 and a.state["brightness"] == 25) and not c.log
-    o.frame = {"AA:127.0.0.11": (10, 20, 30)}                                                             # one does not play any more: it goes back at once
-    assert until(lambda: b.state == was[1] and set(outputs.waiting()) == {"govee AA:127.0.0.11"})
+    o.frame = {"AA:127.0.0.11": (10, 20, 30, 25)}                                                         # one does not play any more: dark at once
+    assert until(lambda: b.state["onOff"] == 0 and o.blacked == {"AA:127.0.0.12"} and set(outputs.waiting()) == {"govee AA:127.0.0.11"})
     n = len(a.log); time.sleep(.3); assert len(a.log) == n                                               # nothing changed, nothing sent
-    o.stop(); assert [x.state for x in (a, b, c)] == was and not outputs.waiting()
+    o.stop(); assert a.state == was[0] and b.state["onOff"] == 0 and c.state == was[2] and not outputs.waiting()
+
+
+@pytest.mark.parametrize("drop", [0, .4])
+def test_switched_off_means_dark(house, drop):
+    """A lamp that was white before the show does not jump back to white when you switch it off. It does when it plays again until the end."""
+    a, b = house("127.0.0.15"), house("127.0.0.16"); A, B = "AA:127.0.0.15", "AA:127.0.0.16"; white = dict(onOff=1, brightness=100, color=dict(r=255, g=255, b=255), colorTemInKelvin=0)
+    for x in (a, b): x.state = json.loads(json.dumps(white))
+    o = govee.Govee(); o.frame = {A: (9, 9, 9, 5), B: (9, 9, 9, 5)}; o.start(); assert until(lambda: a.state["color"]["r"] == b.state["color"]["r"] == 9); a.drop = b.drop = drop; n = len(a.log)
+    o.frame = {B: (9, 9, 9, 5)}; assert until(lambda: a.state["onOff"] == 0 and A in o.blacked, 8) and {c for c, _, _ in a.log[n:]} == {"turn"}                  # only off: not a glimpse of its old white on the way
+    o.leave(dark=True); o.join(9); assert b.state["onOff"] == 0 and not outputs.waiting()                                                                          # the whole kind switched off
+    a.drop = b.drop = 0; o = govee.Govee(); o.frame = {A: (7, 7, 7, 5)}; o.start(); assert until(lambda: a.state["onOff"] == 1 and a.state["color"]["r"] == 7); o.stop()
+    assert a.state == white and b.state["onOff"] == 0; outputs.forget_dark(); assert not outputs._read()
 
 
 def test_govee_puts_back_even_when_messages_get_lost(house):
-    a = house("127.0.0.21"); was = json.loads(json.dumps(a.state)); o = govee.Govee(); o.frame = {"AA:127.0.0.21": (1, 2, 3)}; o.start()
+    a = house("127.0.0.21"); was = json.loads(json.dumps(a.state)); o = govee.Govee(); o.frame = {"AA:127.0.0.21": (1, 2, 3, 30)}; o.start()
     assert until(lambda: a.state["color"] == dict(r=1, g=2, b=3)); a.drop = .4; o.stop(); assert a.state == was and not outputs.waiting()
 
 
@@ -284,6 +296,16 @@ def test_sky_lights(monkeypatch):
     o.stop(); assert not outputs.waiting() and app.lights == {i: v | ({} if v["hsi"]["sat"] else dict(hsi=app.lights[i]["hsi"])) for i, v in was.items()}          # a white one gets its white back
 
 
+def test_sky_switched_off_goes_dark_and_wakes_up_again(monkeypatch):
+    app = App(left={}, right={}); monkeypatch.setattr(amaran, "PORT", app.port); was = json.loads(json.dumps(app.lights)); L, R = "000Q5-left", "000Q5-right"
+    o = amaran.Amaran(); o.frame = {L: (10, 80, 50), R: (10, 80, 50)}; o.start(); assert until(lambda: all(l["hsi"]["hue"] == 10 for l in app.lights.values()))
+    o.frame = {R: (10, 80, 50)}; assert until(lambda: app.lights[L]["sleep"] and o.blacked == {L}) and not app.lights[R]["sleep"]
+    o.frame = {L: (20, 80, 50), R: (10, 80, 50)}; assert until(lambda: app.lights[L]["hsi"]["hue"] == 20 and not app.lights[L]["sleep"]) and not o.blacked
+    o.leave(dark=True); o.join(9); assert app.lights[L]["sleep"] and app.lights[R]["sleep"]
+    o = amaran.Amaran(); o.frame = {L: (30, 80, 50)}; o.start(); assert until(lambda: app.lights[L]["hsi"]["hue"] == 30 and not app.lights[L]["sleep"]); o.stop()
+    assert app.lights[L] == was[L] and app.lights[R]["sleep"] and not outputs.waiting()                      # the one that played to the end gets its own light back, the other one stays dark
+
+
 def test_no_amaran_app(monkeypatch):
     s = socket.socket(); s.bind(("127.0.0.1", 0)); monkeypatch.setattr(amaran, "PORT", s.getsockname()[1]); s.close()
     with pytest.raises(OSError, match="not running"): amaran.Amaran().open()
@@ -307,6 +329,8 @@ def test_litra(monkeypatch, lost):
     n = len(log); assert o.write(h, (.5, 3000)) is False and len(log) == n                                    # nothing changed, nothing sent
     show(0, 3000); assert s["on"] == 0; show(1, 9000); assert s == dict(on=1, lumen=250, kelvin=6500)
     o.release(h); assert s == was and not outputs.waiting()
+    s |= dict(on=1); o = litra.Litra(); h = o.open(); o.leave(dark=True); o.release(h); assert s["on"] == 0 and not outputs.waiting()                                     # switched off: dark, even if it was on before
+    o = litra.Litra(); h = o.open(); [o.write(h, (.5, 3000)) for _ in range(4)]; assert s["on"] == 1; o.release(h); assert s == was | dict(on=1)
 
 
 # ---- the room ------------------------------------------------------------------------------------------------------------------------------------
@@ -351,12 +375,12 @@ def test_hsi():
 # ---- the engine with everything ----------------------------------------------------------------------------------------------------------
 def test_nothing_is_on_by_itself(tmp_path):
     e = make(tmp_path); assert not any(e.state[k] for k in rig.KINDS) and e.state["places"] == {} and e.state["ceiling"] <= .1 and e.state["face"] <= .1
-    e.rig.lit = True; e.rig.paint(np.zeros((117, 3)), 1, .01); assert not e.rig.running and [k["word"] for k in e.rig.status()] == ["OFF"] * 4
+    e.rig.lit = True; e.rig.paint(np.zeros((117, 3)), 1, .01); assert not e.rig.running and [k["word"] for k in e.rig.status()] == ["OFF"] * len(rig.KINDS) == ["OFF"] * 5
 
 
 def test_places_are_kept(tmp_path):
-    e = make(tmp_path); e.change(dict(places={"a": dict(at=370, on=True, name="Sofa\n" + "x" * 50), "b": 3, "c": dict(at="no", on=1, evil=2)}, govee=True, room=9, ceiling=-1))
-    assert e.state["places"] == {"a": dict(at=10, on=True, name="Sofa" + "x" * 20), "c": {}} and e.state["room"] == 1 and e.state["ceiling"] == .01
+    e = make(tmp_path); e.change(dict(places={"a": dict(at=370, on=True, name="Sofa\n" + "x" * 50), "b": 3, "c": dict(at="no", on=1, evil=2, trim=7)}, govee=True, room=9, ceiling=-1))
+    assert e.state["places"] == {"a": dict(at=10, on=True, name="Sofa" + "x" * 20), "c": dict(trim=2)} and e.state["room"] == 1 and e.state["ceiling"] == 0
     e.change(dict(places={"a": dict(at=20)})); assert e.state["places"]["a"] == dict(at=20, on=True, name="Sofa" + "x" * 20)
     assert make(tmp_path).state["places"] == e.state["places"] and make(tmp_path).state["govee"] is True
 
@@ -369,6 +393,20 @@ def test_rig_starts_and_hands_back(house, tmp_path):
     e.change(dict(places={"AA:127.0.0.41": dict(on=True)})); assert until(lambda: paint(.01) or a.state["color"]["b"] > 200) and not b.log and len(e.rig.colors()) == 6 and until(lambda: paint(.01) or e.rig.colors()[2] > 200)
     e.rig.lit = False; paint(); assert word() == "HANDING BACK" and until(lambda: paint(.01) or word() == "OFF") and [x.state for x in (a, b)] == was           # lights off: back
     e.rig.lit = True; assert until(lambda: paint(.01) or a.state["color"]["b"] > 200 and a.state["brightness"] == 30); e.rig.stop(); assert [x.state for x in (a, b)] == was and not outputs.waiting()
+
+
+def test_the_desk_reaches_the_lamps(house, tmp_path):
+    """Range of the zone, trim of the lamp, master, blackout, and off means dark: all the way to what the lamp was told."""
+    a, b = house("127.0.0.61"), house("127.0.0.62"); A, B = "AA:127.0.0.61", "AA:127.0.0.62"; was = json.loads(json.dumps(a.state)); e = make(tmp_path); red = np.zeros((117, 3)); red[:, 0] = 1; gain = [1.0]
+    paint = lambda light=red: (e.rig.paint(light, gain[0], .05), time.sleep(.01))[0]; gives = lambda x: x.state["onOff"] * x.state["brightness"] / 100 * x.state["color"]["r"] / 255
+    e.change(dict(govee=True, room=.4, places={A: dict(on=True), B: dict(on=True, trim=.5)})); e.rig.lit = True
+    assert until(lambda: paint() or abs(gives(a) - .4) < .01 and abs(gives(b) - .2) < .01), (a.state, b.state); assert e.rig.sent["room"][1] == pytest.approx(.4 ** .5, abs=.02)
+    gain[0] = .25; assert until(lambda: paint() or abs(gives(a) - .1) < .005 and abs(gives(b) - .05) < .005)
+    gain[0] = .003; assert until(lambda: paint() or 0 < gives(a) < .0015); gain[0] = 0; assert until(lambda: paint() or gives(a) == gives(b) == 0); gain[0] = 1.0
+    e.change(dict(room_low=.1)); assert until(lambda: paint(np.zeros((117, 3))) or abs(gives(a) - .1) < .01 and a.state["color"]["r"] > 3 * a.state["color"]["g"])          # the picture is black: the darkest, in the last color
+    e.change(dict(places={B: dict(on=False)})); assert until(lambda: paint() or b.state["onOff"] == 0 and [l["dark"] for l in e.rig.status()[1]["lamps"]] == [False, True])
+    e.change(dict(govee=False)); paint(); assert e.rig.status()[1]["word"] == "GOING DARK" and until(lambda: paint() or e.rig.status()[1]["word"] == "OFF") and a.state["onOff"] == b.state["onOff"] == 0
+    e.change(dict(govee=True)); assert until(lambda: paint() or gives(a) > .3); e.rig.stop(); assert a.state == was and b.state["onOff"] == 0
 
 
 def test_hand_back_says_what_it_did(monkeypatch, house):

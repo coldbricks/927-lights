@@ -13,7 +13,7 @@ jobs:
       matrix:                                 # four machines at once. A test makes sure that no file is forgotten
         include:
           - {part: engine, files: test_engine.py test_docs.py test_streamdeck.py}
-          - {part: shows, files: test_scenes.py test_calm.py test_room.py}
+          - {part: shows, files: test_scenes.py test_calm.py test_room.py test_levels.py test_dmx.py}
           - {part: stage, files: test_stage.py test_full_send.py test_letters.py test_films.py test_lights.py}
           - {part: stories, files: test_day.py test_level.py test_signal.py test_night.py test_house.py test_body.py test_finally.py}
     steps:

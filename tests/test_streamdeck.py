@@ -51,8 +51,10 @@ def test_every_key_is_picture_and_not_a_word(tmp_path, monkeypatch):
         await asyncio.sleep(3.6); assert not any(deck.title.values())                      # the one hint there is goes away by itself
         await deck.send("keyDown", "2,1"); await asyncio.sleep(.15); await deck.send("keyUp", "2,1"); await asyncio.sleep(.8); assert len(taps) == 1 and not went(deck)               # a press is a ring
         await deck.send("keyDown", "5,2"); await asyncio.sleep(1); assert went(deck) == [{}]                                                                                        # holding it is the way back
-        await deck.send("dialRotate", "dial 1", ticks=-2); await asyncio.sleep(.4); d = deck.strip["dial 1"]; assert (d["name"], d["value"], d["bar"]["enabled"]) == ("KEYS", "90%", True) and e.state["bright"] == pytest.approx(.9)
+        await deck.send("dialRotate", "dial 1", ticks=-2); await asyncio.sleep(.4); d = deck.strip["dial 1"]; assert (d["name"], d["value"], d["bar"]["enabled"]) == ("MASTER", "92%", True) and e.state["master"] == pytest.approx(.92)
         assert not any(s["name"] for at, s in deck.strip.items() if at != "dial 1"); await asyncio.sleep(2.7); assert deck.strip["dial 1"]["name"] == "" and deck.strip["dial 1"]["bar"]["enabled"] is False
+        await deck.send("dialDown", "dial 1"); await asyncio.sleep(3.2); assert e.state["dark"] and e.master.gain == 0 and deck.strip["dial 1"]["value"] == "BLACKOUT" and max(pixels(u).max() for u in deck.now()[0].values()) < 3                                   # dark, and the one word that says why stays
+        await deck.send("dialDown", "dial 1"); await asyncio.sleep(1); assert not e.state["dark"] and e.master.gain > .8 and max(pixels(u).max() for u in deck.now()[0].values()) > 60
     play(tmp_path, monkeypatch, "picture", story)
 
 
@@ -62,7 +64,8 @@ def test_the_controls_do_what_they_say(tmp_path, monkeypatch):
         press = lambda at: deck.send("keyDown", at); assert all(deck.title[at] for at, p in deck.places.items() if p[2] in ("show", "switch", "deck")) and not any(deck.title.get(at) for at, p in deck.places.items() if p[2] == "picture")
         await press("6,2"); await press("1,3"); await asyncio.sleep(.6); assert e.state["scene"] == SHOWS[6] and e.state["tour"] and deck.title["1,3"] == "TOUR\nON" and deck.strip["dial 0"]["value"] == SCENES[SHOWS[6]].name
         await press("6,3"); await press("7,3"); await asyncio.sleep(.3); assert went(deck) == [dict(profile=PROFILE, page=0), {}]
-        await deck.send("dialRotate", "dial 3", ticks=2); await asyncio.sleep(.3); assert e.state["hue"] == 10 and deck.strip["dial 3"]["value"] == "10°"; await deck.send("dialDown", "dial 3"); await asyncio.sleep(.3); assert e.state["hue"] == 0
+        await deck.send("dialRotate", "dial 2", ticks=2); await asyncio.sleep(.3); assert e.state["contrast"] == pytest.approx(1.1) and deck.strip["dial 2"]["value"] == "1.10"; await deck.send("dialDown", "dial 2"); await asyncio.sleep(.3); assert e.state["contrast"] == 1
+        await deck.send("dialRotate", "dial 5", ticks=-20); await asyncio.sleep(.3); assert e.state["ceiling"] == 0 and deck.strip["dial 5"]["value"] == "0.0%"; await deck.send("dialRotate", "dial 5", ticks=1); await asyncio.sleep(.3); assert 0 < e.state["ceiling"] < .002                    # fine steps in the dark
         await deck.send("keyDown", "0,0"); await asyncio.sleep(1); assert len(taps) == 1 and len(went(deck)) == 2                                                                  # holding a key only means something on the other page
     play(tmp_path, monkeypatch, "controls", story)
 

@@ -20,6 +20,7 @@ class Output(threading.Thread):
         self.error = ""
         self.seen = 0.0                                     # when the device itself last answered (time.time), not when we last sent
         self.lights = {}                                    # id -> dict(name, seen, ...), for outputs that are many lights
+        self.dark, self.blacked = False, set()              # does it end in the dark, and which of its lights are dark because you switched them off
         self._halt = threading.Event()
 
     def open(self):
@@ -68,8 +69,9 @@ class Output(threading.Thread):
                     self.close(h)
             self._halt.wait(1.0)
 
-    def leave(self):
-        """Stop soon. Does not wait."""
+    def leave(self, dark=False):
+        """Stop soon. Does not wait. dark: you switched it off, so its lamps go dark instead of back to what they were."""
+        self.dark = self.dark or dark
         self._halt.set()
 
     def stop(self, wait=6):
@@ -95,7 +97,7 @@ def remember(name, state):
     """How a light was before we touched it. If an earlier run never got to put it back, that older state is the true one."""
     with _lock:
         d = _read()
-        d.setdefault(name, state)
+        d.setdefault(name, state).pop("dark", None)
         BEFORE.write_text(json.dumps(d), encoding="utf8")
         return d[name]
 
@@ -108,6 +110,22 @@ def forget(name):
             BEFORE.write_text(json.dumps(d), encoding="utf8") if d else BEFORE.unlink(missing_ok=True)
 
 
+def stays_dark(name):
+    """You switched it off, so it is dark and stays that way. How it was is only kept for the case that it plays again."""
+    with _lock:
+        d = _read()
+        if name in d:
+            d[name]["dark"] = True
+            BEFORE.write_text(json.dumps(d), encoding="utf8")
+
+
+def forget_dark():
+    """The show is over. What you switched off stays off."""
+    for name, was in _read().items():
+        if was.get("dark"):
+            forget(name)
+
+
 def waiting(kind=""):
     """Which lights still wait to be put back, after a crash: {name: how it was}. With a kind, only those, and by their own id."""
-    return {name[len(kind):].strip(): was for name, was in sorted(_read().items()) if name.startswith(kind)}
+    return {name[len(kind):].strip(): was for name, was in sorted(_read().items()) if name.startswith(kind) and not was.get("dark")}

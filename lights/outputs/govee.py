@@ -12,7 +12,7 @@ import json
 import socket
 import time
 from lights.clock import nap
-from lights.outputs import Output, forget, remember, waiting
+from lights.outputs import Output, forget, remember, stays_dark, waiting
 
 GROUP, FIND, HEAR, TALK = "239.255.255.250", 4001, 4002, 4003
 SCAN = {"cmd": "scan", "data": {"account_topic": "reserve"}}
@@ -31,10 +31,6 @@ class Govee(Output):
     period = 1 / 20                                         # a light takes about this many changes a second; more only makes it stutter
     ASK, LOOK = 4.0, 15.0                                   # seconds between two questions "what do you show?", and between two searches for new lights
 
-    def __init__(self):
-        super().__init__()
-        self.level = .3                                     # how bright a light may get at most, 0..1
-
     def open(self):
         h = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
@@ -52,7 +48,7 @@ class Govee(Output):
         if not self.lights:
             h.close()
             raise OSError("no Govee light answered. Is LAN Control on, in the Govee Home app?")
-        self.shown, self.asked, self.looked = {}, 0.0, time.monotonic()
+        self.shown, self.asked, self.looked, self.blacked = {}, 0.0, time.monotonic(), set()
         self.mine = {i: was for i, was in waiting("govee").items() if i in self.lights}          # an earlier run could not put these back
         return h
 
@@ -95,18 +91,18 @@ class Govee(Output):
                         self.seen = d["seen"]
 
     def write(self, h, frame):
-        """frame: {id: (r, g, b) bytes}, only the lights that play. Each one hears from us only when its color changed."""
+        """frame: {id: (r, g, b, most)}, only the lights that play: three bytes, and how bright it may get, 1..100. Each one hears from us only when something changed."""
         self.hear(h)
         now, sent = time.monotonic(), False
         for i in [i for i in self.mine if i not in frame]:
-            self.back(h, i)                                 # it does not play any more
-        most = max(round(100 * self.level), 1)
-        for i, rgb in frame.items():
-            d, rgb = self.lights.get(i), tuple(int(v) for v in rgb)
+            self.back(h, i, dark=i in self.shown)           # you took it out of the show: dark. One that never played this time is left over from a crash
+        for i, (*rgb, most) in frame.items():
+            d, rgb, most = self.lights.get(i), tuple(int(v) for v in rgb), int(most)
             if d is None or d["state"] is None:
                 continue                                    # never touch a light before we know how to put it back
             if i not in self.mine:
                 self.mine[i] = remember(f"govee {i}", d["state"])
+                self.blacked.discard(i)
                 self.say(h, d["ip"], "turn", dict(value=1))
             if self.shown.get(i, ())[:1] != (most,):
                 self.say(h, d["ip"], "brightness", dict(value=most))
@@ -136,12 +132,12 @@ class Govee(Output):
     def same(now, was):
         return bool(now) and all(now.get(k) == was.get(k) for k in (("onOff", "brightness", "color", "colorTemInKelvin") if was.get("onOff") else ("onOff",)))
 
-    def back(self, h, *ids, seconds=4.0):
-        """Put lights back, and ask them until they say themselves that they are. Nothing confirms a single command, so it is said again until then."""
+    def back(self, h, *ids, dark=False, seconds=4.0):
+        """Put lights back, or make them dark, and ask them until they say themselves that they are. Nothing confirms a single command, so it is said again until then."""
         ids, end = set(ids), time.monotonic() + seconds
         while ids and time.monotonic() < end:
             for i in ids:
-                self.restore(h, i)
+                self.say(h, self.lights[i]["ip"], "turn", dict(value=0)) if dark else self.restore(h, i)
             nap(.3)
             for i in ids:
                 self.lights[i]["state"] = None
@@ -151,8 +147,9 @@ class Govee(Output):
                 self.hear(h)
                 if all(self.lights[i]["state"] for i in ids):
                     break
-            for i in [i for i in ids if self.same(self.lights[i]["state"], self.mine[i])]:
-                forget(f"govee {i}")
+            for i in [i for i in ids if self.same(self.lights[i]["state"], dict(onOff=0) if dark else self.mine[i])]:
+                self.blacked |= {i} if dark else set()
+                (stays_dark if dark else forget)(f"govee {i}")
                 ids.discard(i)
                 del self.mine[i]
                 self.shown.pop(i, None)
@@ -160,4 +157,4 @@ class Govee(Output):
             self.mine.pop(i), self.shown.pop(i, None)
 
     def release(self, h):
-        self.back(h, *self.mine)
+        self.back(h, *self.mine, dark=self.dark)

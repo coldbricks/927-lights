@@ -22,13 +22,15 @@ import webbrowser
 from pathlib import Path
 import numpy as np
 from aiohttp import web, WSMsgType
-from lights import cuts
+from lights import cuts, levels
 from lights.clock import nap
+from lights.desk import CHANNELS, Desk, private
 from lights import geometry as g
 from lights import lidtext
 from lights import pixels
 from lights.feeds import AIRPORTS, Feeds
 from lights.inputs import Audio, Keys, pointer
+from lights.outputs import forget_dark
 from lights.outputs import laptop as devices
 from lights.pixels import LETTERS, Guard, echo, key_at
 from lights.rig import KINDS, Rig, hand_back
@@ -40,13 +42,16 @@ PORT = 8835
 URL = f"http://127.0.0.1:{PORT}/"
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 GAMMA_KEYS, GAMMA_LID, TICK = 1.8, 1.6, 0.01
-DEFAULTS = dict(scene="approach", bright=1.0, lid=0.8, speed=1.0, rings=True, flip=False, on=True, text="COLDBRICKS", airport="JFK",
-                textall=False, hue=0.0, sat=1.0, tour=False, stay=30.0, stars=[], level=False, room=.3, ceiling=.1, face=.1, places={}, letters="need") | dict.fromkeys(KINDS, False) | lidtext.STYLE
-LIMITS = dict(bright=(0.05, 1.0), lid=(0.0, 1.0), speed=(0.25, 2.5), hue=(0.0, 360.0), sat=(0.0, 1.5), stay=(8.0, 180.0), room=(0.02, 1.0), ceiling=(0.01, 1.0), face=(0.02, 1.0)) | lidtext.RANGES
+DEFAULTS = dict(scene="approach", speed=1.0, rings=True, flip=False, on=True, text="COLDBRICKS", airport="JFK",
+                textall=False, hue=0.0, sat=1.0, tour=False, stay=30.0, stars=[], level=False, places={}, letters="need", desk=False, desk_universe=11.0, dmx_universe=1.0, dmx_to="") | levels.SETTINGS | dict.fromkeys(KINDS, False) | lidtext.STYLE
+LIMITS = levels.LIMITS | dict(desk_universe=(1.0, 63990.0), dmx_universe=(1.0, 63990.0), speed=(0.25, 2.5), hue=(0.0, 360.0), sat=(0.0, 1.5), stay=(8.0, 180.0)) | lidtext.RANGES
 CHOICES = dict(scene=SCENES, airport=AIRPORTS, font=lidtext.FONTS, fx=lidtext.EFFECTS, motion=lidtext.MOTIONS, letters=LETTERS)
-SWITCHES = ("rings", "flip", "on", "textall", "slant", "sharp", "caps", "tour", "level", *KINDS)
+SWITCHES = ("rings", "flip", "on", "dark", "desk", "textall", "slant", "sharp", "caps", "tour", "level", *KINDS)
 TURN = .7                       # seconds from one view of the lid to the other: along the banner, level with the laptop
 log = logging.getLogger("lights")
+
+
+METERS = 2 * len(levels.ZONES) + 1
 
 
 def number(v):
@@ -54,8 +59,8 @@ def number(v):
 
 
 def place(p):
-    """One lamp in the room: where it is around the laptop, whether it plays, and what you call it."""
-    return ({"at": round(p["at"] % 360, 1)} if number(p.get("at")) else {}) | ({"on": p["on"]} if isinstance(p.get("on"), bool) else {}) | (
+    """One lamp in the room: where it is around the laptop, whether it plays, how much it gets against the others, and what you call it."""
+    return ({"at": round(p["at"] % 360, 1)} if number(p.get("at")) else {}) | ({"trim": round(min(max(p["trim"], 0), 2), 2)} if number(p.get("trim")) else {}) | ({"on": p["on"]} if isinstance(p.get("on"), bool) else {}) | (
         {"name": "".join(ch for ch in p["name"] if ch.isprintable())[:24]} if isinstance(p.get("name"), str) else {})
 
 
@@ -71,6 +76,8 @@ def clean(change):
             out[k] = v
         elif k == "text" and isinstance(v, str):
             out[k] = "".join(ch for ch in v if ch.isprintable())[:60]
+        elif k == "dmx_to" and isinstance(v, str) and (not v.strip() or private(v.strip())):
+            out[k] = v.strip()                              # only an address in your own house
         elif k == "stars" and isinstance(v, list):
             out[k] = [name for name in SCENES if name in v]
         elif k == "places" and isinstance(v, dict):
@@ -98,36 +105,48 @@ class Engine(threading.Thread):
             self.state |= clean(json.loads(state_file.read_text()))
         except (OSError, ValueError, AttributeError):
             pass
-        self.state["on"] = True                             # starting it means wanting the lights
+        self.state |= dict(on=True, dark=False, master=self.state["master"] or 1.0)              # starting it means wanting the lights
         if SCENES[self.state["scene"]].private:
             self.state["scene"] = DEFAULTS["scene"]
         self.public = self.state["scene"]                   # what the lights open with next time: never a private scene
+        self.saved = dict(self.state)                        # what goes into the file: everything you set, and nothing a lighting desk did
         self.keys, self.audio, self.feeds = keys or Keys(), audio or Audio(), feeds or Feeds()
         self.kb = self.lid = None
         self.laptop = devices.ours()                        # if not, only the lights around it play
         self.rig = Rig(self.state)                          # whatever else plays along
+        self.master, self.range = levels.Master(self.state), levels.Range()
+        self.desk = Desk(self.moved)                        # a lighting desk that may run all this
         self.rings, self.scene, self.scene_id, self.words = KeyRings(), None, None, lidtext.Words()
         self.t, self.last, self.cut = 0.0, None, None
         self.level, self.turn = False, None                 # is the lid drawn level right now; the old picture while it changes
         self.shown, self.touched, self.empty, self.deck = 0.0, 99.0, 0.0, []             # TOUR's clocks, in real seconds
         self.guards = Guard(np.ones((g.N, 3))), Guard(g.LID_MASK)
-        self.preview, self.cost, self.error = bytes(3 * g.N + g.LID_N), 0.0, ""
+        self.preview, self.cost, self.error = bytes(3 * g.N + g.LID_N + METERS), 0.0, ""
         self.quit, self.leaving = threading.Event(), None
         self.panels = set()                                 # open panels: (event loop, "new frame" event, how many frames to skip)
         self.silent, self.carry, self.lift = 0.0, 0.0, 1.0  # seconds since a caption was left out, how much of the keys' light the lid shows instead, and how much that is raised
         self.taps = []                                      # places touched from outside, as if a key had been pressed there
         self.lock = threading.Lock()
 
-    def change(self, change):
+    def moved(self, change):
+        """A lighting desk moved a fader. That counts now, but it is not what the lights start with next time."""
+        if change.pop("ring", False):
+            self.taps = [*self.taps, int(key_at(200, 122))][-8:]
+        self.change(change, keep=False)
+
+    def change(self, change, keep=True):
         with self.lock:
             change, places = clean(change), self.state["places"]
             if "places" in change:                          # the panel sends one lamp at a time
                 change["places"] = places | {i: places.get(i, {}) | p for i, p in change["places"].items()}
             self.state |= change
-            if not SCENES[self.state["scene"]].private:
-                self.public = self.state["scene"]
+            self.saved |= change if keep else {}
+            if keep and "scene" in change and not SCENES[change["scene"]].private:
+                self.public = change["scene"]
+            if not keep:
+                return
             tmp = self.file.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.state | dict(scene=self.public), indent=1))
+            tmp.write_text(json.dumps(self.saved | dict(scene=self.public), indent=1))
             tmp.replace(self.file)
 
     def render(self, dt):
@@ -142,6 +161,7 @@ class Engine(threading.Thread):
         if self.level != (s["level"] and self.scene.can_level):
             self.level, self.turn = not self.level, [self.last[1], 0.0] if self.last else None
         real, dt = dt, dt * s["speed"]
+        self.master.step(s, real)
         self.t += dt
         rings = (s["rings"] or s["scene"] == "shock") and not self.scene.game and not self.scene.solo
         self.feeds.traffic.airport = self.feeds.weather.airport = s["airport"]
@@ -166,6 +186,9 @@ class Engine(threading.Thread):
         if rings:
             out, lid = self.rings.apply(c, out, lid, self.scene.accent, self.scene.gentle)
         out, lid = np.clip(out, 0, 1), np.clip(lid, 0, 1)
+        if painted := self.desk.painted():                  # a lighting desk draws every lamp itself
+            out, lid = painted[0] ** (1 / GAMMA_KEYS), np.zeros_like(lid)
+            lid[g.LID_V, g.LID_U] = painted[1] ** (1 / GAMMA_LID)
         if self.turn:
             old, k = self.turn
             k = self.turn[1] = k + real / TURN
@@ -174,9 +197,11 @@ class Engine(threading.Thread):
             self.turn = self.turn if k < 1 else None
         if self.cut and self.cut.k < 1:
             out, lid = self.cut(real, out, lid)
+        plain, (k, up) = (out, lid), (levels.steepness(s, z) for z in ("keys", "lid"))
+        out, lid = levels.steeper(out, k), lid if up == 1 else lid ** up
         if not self.scene.wild:
             out, lid = self.guards[0](out, real), self.guards[1](lid, real)
-        self.last = (out, lid)
+        self.last = (out, lid) if k == up == 1 else plain  # the next show fades in over this one, and gets the contrast again
         self.tour(real, bool(c.hits or c.held))
         if s["hue"] % 360 or s["sat"] != 1:
             out = recolor(out, s["hue"], s["sat"])
@@ -184,10 +209,19 @@ class Engine(threading.Thread):
         return out, flat
 
     def bytes(self, out, lid):
-        """What the lamps themselves get: after their curve, the show's punch and the brightness."""
-        s = self.state
-        return (np.rint(255 * np.minimum(out ** GAMMA_KEYS * self.scene.punch * s["bright"], 1)).astype(np.uint8),
-                np.rint(255 * lid ** GAMMA_LID * s["lid"]).astype(np.uint8))
+        """What the lamps themselves get: after their curve, the show's punch, the range of their zone and the master."""
+        (low, high), gain = levels.span(self.state, "lid"), 255 * self.master.gain
+        return (np.rint(gain * np.minimum(self.range(out ** GAMMA_KEYS * self.scene.punch, *levels.span(self.state, "keys")), 1)).astype(np.uint8),
+                np.rint(gain * (low + (high - low) * lid ** GAMMA_LID)).astype(np.uint8))
+
+    def light(self, out):
+        """The keys as light, 0..1, before anybody turned it down."""
+        return np.minimum(out ** GAMMA_KEYS * self.scene.punch, 1)
+
+    def meters(self, keys, lid):
+        """What every zone sends out right now: average and peak, a byte each, then the master. Not what it should be: what the lamps got."""
+        sent = dict(keys=levels.meter(keys.max(1) / 255), lid=levels.meter(lid / 255)) | self.rig.sent
+        return bytes(round(255 * min(v, 1)) for v in (*(v for z in levels.ZONES for v in sent.get(z, (0, 0))), math.sqrt(self.master.gain)))
 
     def listen(self, on):
         """Speakers and live feeds run only for the scene on screen, and only while the lights are on."""
@@ -244,9 +278,10 @@ class Engine(threading.Thread):
             self.kb.stop(), self.lid.stop()
             self.kb = self.lid = None
             self.listen(False)
-            self.preview = bytes(3 * g.N + g.LID_N)
+            self.preview = bytes(3 * g.N + g.LID_N + METERS)
 
     def run(self):
+        forget_dark()                                       # an earlier run left them dark because you wanted it
         prev, n = time.perf_counter(), 0
         due = prev
         while not self.quit.is_set():
@@ -258,6 +293,7 @@ class Engine(threading.Thread):
                 if self.leaving is not None and now - self.leaving > 10:
                     break                                   # it never came, so close ourselves
                 self.lights(self.state["on"] and self.leaving is None)
+                self.desk.want(self.state["desk"] and self.kb is not None, self.state["desk_universe"])
                 if self.kb is None:                         # lights off: do nothing at all
                     self.rig.settle()
                     self.quit.wait(.15)
@@ -265,9 +301,9 @@ class Engine(threading.Thread):
                     continue
                 real = min(now - prev, .1)
                 out, lid = self.render(real)
-                self.kb.frame, self.lid.frame = self.bytes(out, lid)
-                self.rig.paint(np.minimum(out ** GAMMA_KEYS * self.scene.punch, 1), self.state["bright"], real)
-                self.preview = np.rint(255 * out).astype(np.uint8).tobytes() + np.rint(255 * lid).astype(np.uint8).tobytes() + self.rig.colors()
+                self.kb.frame, self.lid.frame = keys, banner = self.bytes(out, lid)
+                self.rig.paint(self.light(out), self.master.gain, real, keys, banner)
+                self.preview = np.rint(255 * out).astype(np.uint8).tobytes() + np.rint(255 * lid).astype(np.uint8).tobytes() + self.rig.colors() + self.meters(keys, banner)
                 self.error, n = "", n + 1
                 for loop, fresh, every in tuple(self.panels):
                     if n % every == 0:
@@ -284,6 +320,7 @@ class Engine(threading.Thread):
             nap(due - done)
         self.lights(False)
         self.rig.stop()
+        forget_dark()
 
     def status(self):
         kb, lid = self.kb, self.lid
@@ -292,7 +329,7 @@ class Engine(threading.Thread):
         said = [self.scene.info, f"tour: next in {max(self.stay() - self.shown, 0):.0f} s" if self.state["tour"] else ""] if self.scene and kb else []
         info = "  |  ".join(s for s in said if s)
         return dict(state=self.state, kb=round(kb.fps) if kb else 0, lid=round(lid.fps) if lid else 0,
-                    ms=round(self.cost, 2) if kb else 0, laptop=self.laptop, info=info, error=" / ".join(errors), room=self.rig.status())
+                    ms=round(self.cost, 2) if kb else 0, laptop=self.laptop, info=info, error=" / ".join(errors), room=self.rig.status(), desk=self.desk.status())
 
 
 def hotkeys(engine):
@@ -326,7 +363,7 @@ def make_app(engine):
         scenes = [dict(id=k, name=s.name, tag=s.tag, accent=[round(float(x) * 255) for x in s.accent], game=s.game, private=s.private, level=s.can_level, group=heading)
                   for heading, group in GROUPS.items() for k, s in group.items()]
         return web.json_response(g.panel_layout() | dict(
-            scenes=scenes, limits=LIMITS, defaults={k: DEFAULTS[k] for k in LIMITS}, airports=sorted(AIRPORTS), effects=lidtext.EFFECTS, motions=lidtext.MOTIONS, style=lidtext.STYLE,
+            scenes=scenes, limits=LIMITS, defaults={k: DEFAULTS[k] for k in LIMITS}, zones=[dict(id=z, name=n, top=top) for z, (n, top, _) in levels.ZONES.items()], channels=CHANNELS, airports=sorted(AIRPORTS), effects=lidtext.EFFECTS, motions=lidtext.MOTIONS, style=lidtext.STYLE,
             fonts=[dict(id=k, name=v[0], css=v[3]) for k, v in lidtext.FONTS.items()]))
 
     async def update(r):
@@ -403,6 +440,7 @@ async def serve(engine):
     await web.TCPSite(runner, "127.0.0.1", PORT).start()     # fails here if already running, before lights are touched
     engine.audio.start()
     engine.feeds.start()
+    engine.desk.start()
     engine.start()
     threading.Thread(target=hotkeys, args=(engine,), daemon=True).start()
     if "--open" in sys.argv:

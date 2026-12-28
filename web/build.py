@@ -20,7 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 PRIVATE = json.loads((HERE / "private.json").read_text(encoding="utf8")) if (HERE / "private.json").exists() else {}
 ROOT, SITE = HERE.parent, HERE / "site" if PRIVATE else HERE.parent
-CODE = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "lights").rglob("*.py") if p.parent.name != "outputs" and p.name != "__main__.py")      # everything that draws; what talks to hardware stays out
+CODE = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "lights").rglob("*.py") if p.parent.name != "outputs" and p.name not in ("__main__.py", "desk.py", "sacn.py"))      # everything that draws; what talks to hardware stays out
 # Somebody else's logo or character, a school, or a word list without a clear license
 LEFT_OUT, FORBIDDEN = PRIVATE.get("left_out", []), PRIVATE.get("forbidden", [])
 FONTS = dict(highway="BarlowSemiCondensed-Bold", impact="Anton-Regular", black="ArchivoBlack-Regular", cockpit="ShareTechMono-Regular", terminal="JetBrainsMono", agency="BebasNeue-Regular",

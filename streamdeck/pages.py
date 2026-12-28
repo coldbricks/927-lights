@@ -13,7 +13,7 @@ NAME, PROFILE = "com.coldbricks.lights927", "927 Lights + XL"
 PLUGIN = HERE / f"{NAME}.sdPlugin"
 SHOWS = "bricks", "lake", "aurora", "storm", "blinders", "lasers", "koi", "embers", "eve"
 SWITCHES = "on", "tour", "keychron", "govee", "sky", "litra"
-DIALS = "show", "bright", "speed", "hue", "room", "ceiling"
+DIALS = "show", "master", "contrast", "speed", "room", "ceiling"
 # The first page is all picture. The second one is for running things: the lid on two rows, nine shows, the switches
 PICTURE = {(c, r): ("picture", dict(part="keys", hold="back") | (dict(hint=True) if (c, r) == (8, 3) else {})) for r in range(4) for c in range(9)}
 KEYS = {(c, r): ("picture", dict(part="lid")) for r in (0, 1) for c in range(9)} | {(c, 2): ("show", dict(show=s)) for c, s in enumerate(SHOWS)}

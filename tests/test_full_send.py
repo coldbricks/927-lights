@@ -159,6 +159,17 @@ def test_the_tower_never_lies_about_a_gap():
 
 
 # ---- signs ---------------------------------------------------------------------------------------
+@pytest.mark.parametrize("bahn", [True, False])
+@pytest.mark.parametrize("text, font, rows", [("ROTATE", "agency", 13), ("AIRFOIL", "agency", 13), ("UNREAL", "agency", 11), ("2027", "agency", 14), ("ASH", "impact", 15)])
+def test_words_fit_without_office(text, font, rows, bahn, monkeypatch):
+    """Agency FB comes with Microsoft Office. GitHub's PCs do not have it, and neither does everybody else."""
+    from lights import lidtext as lt
+    before = px.word(text, font, rows).shape[1] if font in lt.FONTS else 99; monkeypatch.setattr(lt, "_fonts", {}); px._word.cache_clear()
+    for gone in ("agency", "impact", "slab", "stencil"): monkeypatch.delitem(lt.FONTS, gone, raising=False)
+    if not bahn: monkeypatch.setattr(lt, "STAND_IN", {})
+    ink = px.big(text, font, rows); px._word.cache_clear(); assert ink.sum() > 40 and (ink * ~g.LID_MASK).sum() <= .03 * ink.sum(), before
+
+
 @pytest.mark.parametrize("name", NEW)
 def test_nothing_it_writes_falls_off_the_lid(name, monkeypatch):
     """Records every sign the scene really draws, through its whole story, played badly and played well."""

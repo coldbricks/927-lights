@@ -216,7 +216,7 @@ def test_whose_laptop_is_it(monkeypatch):
 def test_on_any_other_pc_the_lights_around_it_play(tmp_path, monkeypatch):
     def no(*a): raise AssertionError("somebody else's laptop was touched")
     monkeypatch.setattr(devices, "model", lambda: "HP Pavilion"); monkeypatch.setattr(devices, "Keyboard", no); monkeypatch.setattr(devices, "Lid", no); monkeypatch.setattr(devices.hid, "enumerate", no)
-    e = make(tmp_path); seen = []; e.rig = types.SimpleNamespace(lit=False, paint=lambda out, *a: seen.append(out.max()), settle=lambda: None, stop=lambda: None, colors=lambda: b"", status=lambda: [])
+    e = make(tmp_path); seen = []; e.rig = types.SimpleNamespace(sent={}, lit=False, paint=lambda out, *a: seen.append(out.max()), settle=lambda: None, stop=lambda: None, colors=lambda: b"", status=lambda: [])
     e.change(dict(scene="aurora")); e.start(); time.sleep(.8); s = e.status(); e.quit.set(); e.join(3)
     assert s["laptop"] is False and s["error"] == "" and (s["kb"], s["lid"]) == (0, 0) and s["info"] and len(seen) > 20 and max(seen) > .1 and e.rig.lit is False
     assert make(tmp_path).laptop is False
@@ -389,12 +389,13 @@ def test_scrolling_goes_the_right_way_and_speed_counts(style):
 
 
 def test_words_on_every_scene_and_style_reaches_the_lid(tmp_path):
-    e = make(tmp_path); e.change(dict(scene="grid", textall=True, text="hi", motion="still", fx="solid", font="slab", rings=False))
+    one, two = [*lt.FONTS][:2]                                                                                # not every PC has every font
+    e = make(tmp_path); e.change(dict(scene="grid", textall=True, text="hi", motion="still", fx="solid", font=one, rings=False))
     for _ in range(80): a = e.render(.01)[1]
-    lt.now.update(font="slab"); want = lt.centered("HI")[g.LID_V, g.LID_U]
+    lt.now.update(font=one); want = lt.centered("HI")[g.LID_V, g.LID_U]
     assert np.allclose(a, want, atol=.02)
-    e.change(dict(font="agency")); assert np.abs(e.render(.01)[1] - want).max() > .3
-    assert make(tmp_path).state["font"] == "agency" and eng.clean(dict(font="nope", fx=3, motion=[], size=99)) == dict(size=15.0)
+    e.change(dict(font=two)); assert np.abs(e.render(.01)[1] - want).max() > .3
+    assert make(tmp_path).state["font"] == two and eng.clean(dict(font="nope", fx=3, motion=[], size=99)) == dict(size=15.0)
     lt.now.update(lt.STYLE)
 
 

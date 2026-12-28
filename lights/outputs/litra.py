@@ -6,7 +6,7 @@ Logitech's own program reads the light after every change. Two programs at once 
 import time
 import hid
 from lights.clock import nap
-from lights.outputs import Output, forget, remember
+from lights.outputs import Output, forget, remember, stays_dark
 
 VID, PID, PAGE = 0x046D, 0xC900, 0xFF43
 DIM, BRIGHT, WARM, COLD = 20, 250, 2700, 6500
@@ -74,6 +74,11 @@ class Litra(Output):
     def release(self, h):
         was = self.before
         for _ in range(3):
+            if self.dark:                                   # you switched it off
+                self.set(h, "on", 0)
+                if not self.read(h)["on"]:
+                    return stays_dark("litra")
+                continue
             if not was["on"]:
                 self.set(h, "on", 0)
             self.set(h, "lumen", was["lumen"])

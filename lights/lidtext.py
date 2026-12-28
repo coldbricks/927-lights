@@ -27,6 +27,7 @@ MOTIONS = dict(left="SCROLL LEFT", right="SCROLL RIGHT", bounce="BOUNCE", words=
 STYLE = dict(font=next(iter(FONTS)), size=12.0, tspeed=20.0, fx="shine", motion="left", spacing=0.0, weight=0.0,
              slant=False, sharp=False, caps=True)
 RANGES = dict(size=(6, 15), tspeed=(4, 70), spacing=(0, 6), weight=(0, 1))
+STAND_IN = dict.fromkeys(("agency", "impact"), ("bahnschrift.ttf", "Bold Condensed"))               # Agency comes with Office. Without it, this one is about as narrow, and every Windows has it
 TIGHT = ("impact", "agency")                        # letters that need one more column between them
 GAP = 46                                            # blank columns between two passes
 now = dict(STYLE)                                   # the style in use; the engine keeps it current
@@ -41,7 +42,7 @@ def use(state):
 def font_at(name, rows):
     """The font sized so its capitals are `rows` LEDs tall, which makes every font match."""
     if (name, rows) not in _fonts:
-        _, file, bold, _ = FONTS[name]
+        _, file, bold, _ = FONTS.get(name) or ("", *(STAND_IN[name] if name in STAND_IN and (_DIR / STAND_IN[name][0]).exists() else next(iter(FONTS.values()))[1:3]), "")
 
         def load(px):
             if not file:

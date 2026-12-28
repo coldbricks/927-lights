@@ -19,13 +19,20 @@ You do not need the laptop. The page runs the real program on a 3D model, and th
 | **Aputure and amaran** | the ceiling becomes the sky over the picture | the amaran Desktop app on your PC |
 | **Logitech Litra Glow** | the light on your face, as warm and as bright as the show | USB |
 | **Stream Deck** (new, not tried on a real one yet) | every key and the strip become one living picture, and a second page runs everything | a plugin for Elgato's app |
+| **Anything with DMX** (new, tried against another program, not on a real light yet) | the show as four DMX universes, 44 times a second, for stage lights, nodes and WLED. And a lighting desk can run the show | [sACN (E1.31)](docs/dmx.md) on your own network |
 | **Anything else** | the running show, 100 pictures a second, for your own program | [HTTP and WebSocket](docs/api.md), or [a small Python class](docs/hardware.md#add-a-light) |
 
-All of it is off until you switch it on. When the show ends, **every light goes back to how it was**. If the PC crashes in between, one command does it. Speeds, limits and what it was tried on: [docs/hardware.md](docs/hardware.md).
+All of it is off until you switch it on. Switch a lamp off again and it goes dark. When the show ends, **every light that still plays goes back to how it was**. If the PC crashes in between, one command does it. Speeds, limits and what it was tried on: [docs/hardware.md](docs/hardware.md).
 
 ![The whole Stream Deck + XL as one picture: AURORA, KOI POND, INFERNO, CHRISTMAS EVE](docs/streamdeck.webp)
 
 *What the plugin draws on a Stream Deck + XL, 60 times a second. No icons, no words: press a key and a ring runs through the picture, hold it and your own page is back.*
+
+## With a desk
+
+![The desk in the panel: a master with a blackout, and a fader for every zone](docs/desk.webp)
+
+One master over everything and a blackout. For the keys, the lid, the lights around you, the ceiling and the light on your face: how bright, how dark, and how much contrast in between. A trim for every lamp, because it depends on the room. And if you own a real lighting desk, [it can take over](docs/dmx.md).
 
 ## Start with these
 
@@ -82,9 +89,11 @@ powershell -ExecutionPolicy Bypass -File setup.ps1
 flowchart LR
     show["a show<br>117 colors + a 15 x 68 picture"] --> engine["the engine<br>100 pictures a second"]
     engine --> guard["the guard<br>at most 3 flashes a second"]
-    guard --> laptop["the laptop<br>keys 104/s, lid 60/s"]
-    guard --> room["the room<br>which light sees what"]
-    room --> more["Keychron, Govee,<br>Aputure, Litra"]
+    guard --> desk["the desk<br>master, zones, trims"]
+    desk --> laptop["the laptop<br>keys 104/s, lid 60/s"]
+    desk --> room["the room<br>which light sees what"]
+    room --> more["Keychron, Govee,<br>Aputure, Litra, DMX"]
+    dmx["a lighting desk<br>DMX, 44/s"] -.-> desk
     guard --> page["panel, Stream Deck,<br>your own program"]
 ```
 

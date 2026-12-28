@@ -3,7 +3,7 @@ from functools import lru_cache
 import math
 import numpy as np
 from PIL import Image, ImageDraw
-from lights.geometry import HERE, IS_KEY, LW, LH, X, Y, U, V
+from lights.geometry import HERE, IS_KEY, LID_MASK, LW, LH, X, Y, U, V
 from lights.lidtext import FONTS, font_at
 
 # Space to Z, five columns each, lowest bit on top: the lettering every highway sign and ticker uses.
@@ -84,12 +84,16 @@ def word(text, font="impact", rows=11, need=False):
 
 @lru_cache(300)
 def _word(text, font, rows):
-    f = font_at(font if font in FONTS else next(iter(FONTS)), rows)
-    im = Image.new("L", (int(f.getlength(text)) + 14, LH), 0)
-    ImageDraw.Draw(im).text((7, round((LH - rows) / 2) - f.getbbox("H")[1]), text, fill=255, font=f)
-    g = np.asarray(im, float) / 255
-    ink = np.flatnonzero(g.max(0) > .05)
-    return g[:, ink[0]:ink[-1] + 1] if len(ink) else np.zeros((LH, 1))
+    while True:
+        f = font_at(font, rows)
+        im = Image.new("L", (int(f.getlength(text)) + 14, LH), 0)
+        ImageDraw.Draw(im).text((7, round((LH - rows) / 2) - f.getbbox("H")[1]), text, fill=255, font=f)
+        g = np.asarray(im, float) / 255
+        ink = np.flatnonzero(g.max(0) > .05)
+        g = g[:, ink[0]:ink[-1] + 1] if len(ink) else np.zeros((LH, 1))
+        if font in FONTS or rows <= 6 or (g.shape[1] <= LW and (stamp(np.zeros((LH, LW)), g, (LW - g.shape[1]) / 2, 0) * ~LID_MASK).sum() <= .02 * g.sum()):
+            return g
+        rows -= .5                                          # not the font it was made for: smaller, until all of it is on the lid
 
 
 def big(text, font="impact", rows=11, gain=1.0, du=0, dv=0, need=False):

@@ -5,8 +5,8 @@ select{width:100%;font:inherit;color:#fff;background:#3d3d3d;border:0;border-rad
 p{margin:6px 0 0 94px;color:#a8a8a8}
 </style></head><body><label id="row"><span id="what"></span><select id="pick"></select></label><p id="hint"></p><script>
 const KINDS={
-  switch:['Switch','what','on',[['on','Lights on / off'],['next','Next show'],['tour','Tour'],['level','Level horizon'],['rings','Key rings'],['keychron','Keychron'],['govee','Govee'],['sky','Sky (Aputure, amaran)'],['litra','Litra Glow']],''],
-  dial:['Dial','what','show',[['show','Show'],['bright','Brightness of the keys'],['lid','Brightness of the lid'],['speed','Speed'],['hue','Hue'],['sat','Color'],['room','Lights around you'],['ceiling','Lights at the ceiling'],['face','Light on your face']],'Push it to go back to normal. On SHOW, a push plays a surprise and a touch plays the next one.'],
+  switch:['Switch','what','on',[['on','Lights on / off'],['next','Next show'],['tour','Tour'],['level','Level horizon'],['rings','Key rings'],['keychron','Keychron'],['govee','Govee'],['sky','Sky (Aputure, amaran)'],['litra','Litra Glow'],['dmx','DMX out'],['desk','DMX in: a desk runs it'],['dark','Blackout']],''],
+  dial:['Dial','what','show',[['show','Show'],['master','Master: everything'],['contrast','Contrast'],['bright','Brightness of the keys'],['board','Brightness of the Keychron'],['lid','Brightness of the lid'],['speed','Speed'],['hue','Hue'],['sat','Color'],['room','Lights around you'],['ceiling','Lights at the ceiling'],['face','Light on your face']],'Push it to go back to normal. On MASTER, a push is a blackout, and the next push brings everything back. On SHOW, a push plays a surprise and a touch plays the next one.'],
   deck:['Opens','go','picture',[['picture','The picture, on every key'],['controls','The controls'],['back','Back to your own page']],'For the Stream Deck + XL. On the picture page, press a key for a ring, and hold it to come back.'],
   picture:['Picture','part','keys',[['keys','Colors of the keyboard'],['lid','The lid']],'Put it on as many keys as you like. The lid fits nine keys in two rows dot for dot.']};
 let sock,me,set={},kind;

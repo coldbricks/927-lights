@@ -5,6 +5,8 @@ import numpy as np
 import pytest
 from lights import engine, geometry as g, pace
 from lights.outputs import govee, laptop
+from lights import desk, levels
+from lights.outputs import dmx
 from lights.rig import KINDS
 from lights.shows import SCENES
 from tests.test_engine import ctx, make
@@ -53,6 +55,21 @@ def test_every_fact_says_where_it_comes_from():                          # or th
         if len(cells) == 3 and not cells[1]: assert cells[2] in ("computed", ""), row
 
 
+def test_the_dmx_page_is_the_patch_sheet():
+    """Somebody types these numbers into a real light."""
+    text = PAGES["docs/dmx.md"]; out, inn = text.split("## DMX out")[1].split("## DMX in")[0], text.split("## DMX in")[1]; rows = [(int(a), int(b or a), n) for a, b, n in re.findall(r"^\| (\d+)(?: to (\d+))? \| ([A-Z ,]+) \|", inn, re.M)]
+    names = [n for n, _ in desk.CHANNELS]; assert [n for _, _, ns in rows for n in ns.split(", ")] == names and rows[0][0] == 1 and rows[-1][1] == len(names) and all(b - a + 1 == len(ns.split(", ")) for a, b, ns in rows)
+    at = {n: int(c) for c, n in re.findall(r"^\| 4 / (\d+)(?: to \d+)? \| ([\w ]+?) \|", out, re.M)}; ring = np.zeros((8, 3)); where = {"a lamp straight ahead of you": 0, "front right": 45, "right": 90, "back right": 135, "behind you": 180, "back left": 225, "left": 270, "front left": 315}
+    for name, angle in where.items(): ring[:] = 0; ring[dmx.AROUND.index(angle), 0] = 1; u = dmx.room(ring, np.zeros(3), 0, 2700); assert u[at[name] - 1] == 255 and sum(u[:100]) == 255, name
+    u = dmx.room(ring * 0, np.array([1, 0, 0]), .5, 6500); assert u[at["the ceiling"] - 1] == 255 and u[at["the light on you"] - 1] == 128 and u[at["the light on you"]] == 255 and u[149 - 1] == u[149] == 255                                # 149: where a STORM in profile 26 goes
+    assert f"{3 * g.N + g.LID_N:,} channels" in text and desk.Desk(None).first == 0 and make_state()["desk_universe"] == 11 and make_state()["dmx_universe"] == 1
+
+
+def make_state():
+    from lights.engine import DEFAULTS
+    return DEFAULTS
+
+
 def test_the_gallery_is_up_to_date(): assert PAGES["docs/shows.md"] == gallery.text(), "python web/gallery.py"
 
 
@@ -68,8 +85,8 @@ def test_the_api_page_knows_every_setting(tmp_path):
     for word in re.findall(r"^\| `(?:GET|POST) (/\w+)", text, re.M): assert f'"{word}"' in (ROOT / "lights" / "engine.py").read_text(encoding="utf8"), word
     known = {w for row in re.findall(r"^\| ((?:`\w+`(?:, )?)+) \|", text, re.M) for w in re.findall(r"`(\w+)`", row)}
     assert known >= {"scene", "on", "tour", "level", "bright", "lid", "speed", "hue", "sat", "places", "letters", "text", "stars", "room", "ceiling", "face"} | set(KINDS)
-    for name in known - {"state", "kb", "lid", "ms", "laptop", "info", "error", "room"}: assert name in e.state, name
-    assert set(e.status()) == {"state", "kb", "lid", "ms", "laptop", "info", "error", "room"}
+    for name in known - {"state", "kb", "lid", "ms", "laptop", "info", "error", "room", "desk"}: assert name in e.state, name
+    assert set(levels.SETTINGS) | {"desk", "desk_universe", "dmx_universe", "dmx_to"} <= known and set(e.status()) == {"state", "kb", "lid", "ms", "laptop", "info", "error", "room", "desk"}
     body = re.search(r'-d "(.+)"$', text, re.M)[1].replace('\\"', '"'); e.change(json.loads(body)); assert e.state["scene"] == "aurora"
 
 
