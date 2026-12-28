@@ -7,3 +7,9 @@ __pycache__/
 *.lnk
 # your settings: the panel writes this every time you click
 state.json
+# how your lamps were before the show, and their addresses
+before.json
+# built by streamdeck/build.py
+*.streamDeckPlugin
+*.streamDeckProfile
+streamdeck/*.sdPlugin/log.txt

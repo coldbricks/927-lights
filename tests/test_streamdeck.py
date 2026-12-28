@@ -1,0 +1,97 @@
+"""The Stream Deck plugin on a made-up deck, with the real engine behind it. Needs Node.js, like the plugin itself."""
+import asyncio, base64, io, json, re, shutil, subprocess, sys, zipfile
+from pathlib import Path
+import numpy as np
+import pytest
+from aiohttp import web
+from PIL import Image
+from lights import engine as eng
+from lights.outputs import laptop as devices
+from lights.shows import SCENES
+from tests.test_engine import make
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "streamdeck"))
+from pages import NAME, PAGES, PLUGIN, PROFILE, SHOWS, profile  # noqa: E402
+from pretend import Deck  # noqa: E402
+node = pytest.mark.skipif(not shutil.which("node"), reason="Node.js is not here")
+
+
+def play(tmp_path, monkeypatch, page, story):
+    """The engine without any lights, a deck in front of it, and something happens."""
+    monkeypatch.setattr(devices, "Keyboard", devices.Nobody); monkeypatch.setattr(devices, "Lid", devices.Nobody); e, taps = make(tmp_path), []
+
+    class Listening(type(e)):
+        taps = property(lambda s: s.kept, lambda s, new: (setattr(s, "kept", new), taps.extend(new[-1:])))
+    e.kept = []; del e.__dict__["taps"]; e.__class__ = Listening; e.change(dict(scene="aurora"))
+
+    async def go():
+        runner = web.AppRunner(eng.make_app(e)); await runner.setup(); site = web.TCPSite(runner, "127.0.0.1", 0); await site.start(); port = site._server.sockets[0].getsockname()[1]
+        monkeypatch.setattr(eng, "HOSTS", {*eng.HOSTS, f"127.0.0.1:{port}"}); e.start()
+        try:
+            async with Deck(page, port) as deck:
+                for _ in range(160):
+                    if len(deck.picture) == 36 and len(deck.strip) == 6 and all("picture" in s for s in deck.strip.values()): break
+                    await asyncio.sleep(.05)
+                await asyncio.sleep(1); await story(e, deck, taps)          # the show begins in the dark
+        finally: e.quit.set(); await runner.cleanup()
+    asyncio.run(go()); e.join(3)
+
+
+went = lambda deck: [q["payload"] for q in deck.heard if q["event"] == "switchToProfile"]
+pixels = lambda url: np.asarray(Image.open(io.BytesIO(base64.b64decode(url.split(",")[1]))).convert("RGB")).astype(float)
+
+
+@node
+def test_every_key_is_picture_and_not_a_word(tmp_path, monkeypatch):
+    async def story(e, deck, taps):
+        im = {at: pixels(u) for at, u in deck.now()[0].items()}; assert len(im) == 36 and max(p.max() for p in im.values()) > 60
+        across = [np.abs(im[f"{c},{r}"][:, -1] - im[f"{c + 1},{r}"][:, 0]).mean() for c in range(8) for r in range(4)]; far = [np.abs(im[f"{c},0"] - im[f"{8 - c},3"]).mean() for c in range(9)]
+        assert np.median(across) < .6 * np.median(far)                                      # one picture: it goes on behind the gaps
+        assert deck.title["8,3"] == "HOLD\nTO GO\nBACK" and not any(t for at, t in deck.title.items() if at != "8,3") and all(s["name"] == s["value"] == "" and s["bar"]["enabled"] is False for s in deck.strip.values())
+        await asyncio.sleep(3.6); assert not any(deck.title.values())                      # the one hint there is goes away by itself
+        await deck.send("keyDown", "2,1"); await asyncio.sleep(.15); await deck.send("keyUp", "2,1"); await asyncio.sleep(.8); assert len(taps) == 1 and not went(deck)               # a press is a ring
+        await deck.send("keyDown", "5,2"); await asyncio.sleep(1); assert went(deck) == [{}]                                                                                        # holding it is the way back
+        await deck.send("dialRotate", "dial 1", ticks=-2); await asyncio.sleep(.4); d = deck.strip["dial 1"]; assert (d["name"], d["value"], d["bar"]["enabled"]) == ("KEYS", "90%", True) and e.state["bright"] == pytest.approx(.9)
+        assert not any(s["name"] for at, s in deck.strip.items() if at != "dial 1"); await asyncio.sleep(2.7); assert deck.strip["dial 1"]["name"] == "" and deck.strip["dial 1"]["bar"]["enabled"] is False
+    play(tmp_path, monkeypatch, "picture", story)
+
+
+@node
+def test_the_controls_do_what_they_say(tmp_path, monkeypatch):
+    async def story(e, deck, taps):
+        press = lambda at: deck.send("keyDown", at); assert all(deck.title[at] for at, p in deck.places.items() if p[2] in ("show", "switch", "deck")) and not any(deck.title.get(at) for at, p in deck.places.items() if p[2] == "picture")
+        await press("6,2"); await press("1,3"); await asyncio.sleep(.6); assert e.state["scene"] == SHOWS[6] and e.state["tour"] and deck.title["1,3"] == "TOUR\nON" and deck.strip["dial 0"]["value"] == SCENES[SHOWS[6]].name
+        await press("6,3"); await press("7,3"); await asyncio.sleep(.3); assert went(deck) == [dict(profile=PROFILE, page=0), {}]
+        await deck.send("dialRotate", "dial 3", ticks=2); await asyncio.sleep(.3); assert e.state["hue"] == 10 and deck.strip["dial 3"]["value"] == "10°"; await deck.send("dialDown", "dial 3"); await asyncio.sleep(.3); assert e.state["hue"] == 0
+        await deck.send("keyDown", "0,0"); await asyncio.sleep(1); assert len(taps) == 1 and len(went(deck)) == 2                                                                  # holding a key only means something on the other page
+    play(tmp_path, monkeypatch, "controls", story)
+
+
+@node
+def test_an_empty_file_makes_it_write_down_how_fast_it_is(tmp_path, monkeypatch):
+    import pretend
+    there = tmp_path / "plugin"; shutil.copytree(PLUGIN, there); monkeypatch.setattr(pretend, "PLUGIN", there); monkeypatch.delenv("LIGHTS_LOG", raising=False); log = there / "log.txt"
+
+    async def story(e, deck, taps):
+        await asyncio.sleep(4.5); assert not log.exists(); log.touch(); await asyncio.sleep(5.5); said = log.read_text(encoding="utf8"); assert re.search(r"\d+\.\d pictures/s, \d+ keys/s", said) and "ERROR" not in said
+    play(tmp_path, monkeypatch, "picture", story)
+
+
+def test_the_pages_fit_the_plugin_and_the_deck(tmp_path):
+    profile(); m = json.loads((PLUGIN / "manifest.json").read_text(encoding="utf8")); have = {a["UUID"]: a for a in m["Actions"]}
+    assert [p["Name"] for p in m["Profiles"]] == [PROFILE] and m["Profiles"][0]["DeviceType"] == 13 and m["Profiles"][0]["AutoInstall"] is False                                # it does not touch your pages until you ask for it
+    with zipfile.ZipFile(PLUGIN / f"{PROFILE}.streamDeckProfile") as z:
+        files = {n: json.loads(z.read(n)) for n in z.namelist()}; top = next(v for n, v in files.items() if n.count("/") == 2); page = {n.split("/")[3].lower(): v for n, v in files.items() if n.count("/") == 4}
+    assert [page[i]["Name"].lower() for i in top["Pages"]["Pages"]] == list(PAGES) and top["Pages"]["Default"] in page and top["Pages"]["Default"] not in top["Pages"]["Pages"]
+    order = re.search(r"PAGE = \{(.+?)\}", (PLUGIN / "plugin.js").read_text(encoding="utf8"))[1]; assert [w.split(":")[0].strip() for w in order.split(",")] == list(PAGES)
+    for i in top["Pages"]["Pages"]:
+        dials, keys = (next(c["Actions"] for c in page[i]["Controllers"] if c["Type"] == t) for t in ("Encoder", "Keypad")); assert set(dials) == {f"{c},0" for c in range(6)} and set(keys) == {f"{c},{r}" for c in range(9) for r in range(4)}
+        for kind, all_ in (("Encoder", dials), ("Keypad", keys)):
+            for a in all_.values(): assert kind in have[a["UUID"]]["Controllers"] and a["UUID"].startswith(NAME)
+        assert len({a["ActionID"] for a in [*dials.values(), *keys.values()]}) == 42
+    assert set(SHOWS) <= set(SCENES)
+
+
+@node
+@pytest.mark.parametrize("name", ["plugin.js", "picture.js", "socket.js"])
+def test_the_code_can_be_read(name): assert subprocess.run(["node", "--check", str(PLUGIN / name)], capture_output=True).returncode == 0

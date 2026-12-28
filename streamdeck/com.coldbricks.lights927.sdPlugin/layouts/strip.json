@@ -1,0 +1,10 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
+  "id": "strip",
+  "items": [
+    { "key": "picture", "type": "pixmap", "rect": [0, 0, 200, 100], "zOrder": 0, "background": "#000000" },
+    { "key": "name", "type": "text", "rect": [10, 8, 180, 22], "zOrder": 2, "alignment": "left", "font": { "size": 15, "weight": 700 }, "color": "#e6edee" },
+    { "key": "value", "type": "text", "rect": [10, 34, 180, 34], "zOrder": 2, "alignment": "left", "font": { "size": 24, "weight": 700 }, "color": "#ffffff", "text-overflow": "ellipsis" },
+    { "key": "bar", "type": "bar", "rect": [10, 78, 180, 10], "zOrder": 2, "subtype": 4, "border_w": 0, "bar_bg_c": "#25323b", "bar_fill_c": "#F6B634", "value": 0 }
+  ]
+}

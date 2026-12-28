@@ -20,7 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 PRIVATE = json.loads((HERE / "private.json").read_text(encoding="utf8")) if (HERE / "private.json").exists() else {}
 ROOT, SITE = HERE.parent, HERE / "site" if PRIVATE else HERE.parent
-CODE = [n for n in ("geometry", "pixels", "lidtext", "inputs", "feeds", "cuts", "engine", "sheet", "mindread") if (ROOT / f"{n}.py").exists()] + sorted(p.stem for p in ROOT.glob("scenes*.py"))
+CODE = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "lights").rglob("*.py") if p.parent.name != "outputs" and p.name != "__main__.py")      # everything that draws; what talks to hardware stays out
 # Somebody else's logo or character, a school, or a word list without a clear license
 LEFT_OUT, FORBIDDEN = PRIVATE.get("left_out", []), PRIVATE.get("forbidden", [])
 FONTS = dict(highway="BarlowSemiCondensed-Bold", impact="Anton-Regular", black="ArchivoBlack-Regular", cockpit="ShareTechMono-Regular", terminal="JetBrainsMono", agency="BebasNeue-Regular",
@@ -53,9 +53,9 @@ def without(text):
 
 def sources():
     """The Python files, with the lines that only make sense on one PC taken out."""
-    code = {n: (ROOT / f"{n}.py").read_text(encoding="utf8") for n in CODE}
-    code["lidtext"] = swap(code["lidtext"], ('_DIR = Path("C:/Windows/Fonts")', '_DIR = Path(__file__).parent / "fonts"'))
-    code["lidtext"] = re.sub(r'(\w+)=\(("[^"]+"), "[^"]+\.(?:ttf|TTF)", (?:None|"Bold"), ("[^"]+")\)', lambda m: f'{m[1]}=({m[2]}, "{m[1]}.ttf", None, {m[3]})', code["lidtext"])
+    code = {n: (ROOT / n).read_text(encoding="utf8") for n in CODE}
+    code["lights/lidtext.py"] = swap(code["lights/lidtext.py"], ('_DIR = Path("C:/Windows/Fonts")', '_DIR = Path(__file__).parent / "fonts"'))
+    code["lights/lidtext.py"] = re.sub(r'(\w+)=\(("[^"]+"), "[^"]+\.(?:ttf|TTF)", (?:None|"Bold"), ("[^"]+")\)', lambda m: f'{m[1]}=({m[2]}, "{m[1]}.ttf", None, {m[3]})', code["lights/lidtext.py"])
     for n, pairs in PRIVATE.get("cuts", {}).items():
         for pattern, to in pairs:
             code[n], hits = re.subn(pattern, to, code[n])
@@ -69,7 +69,7 @@ def font(name):
     """Only the letters the lid can show: a tenth of the size."""
     from fontTools import subset
     from fontTools.ttLib import TTFont
-    f = TTFont(HERE / "fonts" / f"{name}.ttf")
+    f = TTFont(HERE / "fonts" / f"{name}.ttf", recalcTimestamp=False)
     if "fvar" in f:
         from fontTools.varLib import instancer
         f = instancer.instantiateVariableFont(f, dict(wght=700))
@@ -82,19 +82,22 @@ def font(name):
 
 
 def pack():
-    """Everything Python needs, as one zip."""
+    """Everything Python needs, as one zip. No time in it, so the same code makes the same page."""
     code, box = sources(), io.BytesIO()
     with zipfile.ZipFile(box, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        def put(name, what):
+            z.writestr(zipfile.ZipInfo(name, (2027, 1, 1, 0, 0, 0)), what, zipfile.ZIP_DEFLATED)
         for n, text in code.items():
-            z.writestr(f"{n}.py", text)
-        z.writestr("shim.py", (HERE / "shim.py").read_text(encoding="utf8"))
-        z.writestr("left_out.json", json.dumps(LEFT_OUT))
-        z.writestr("lamps.json", json.dumps(json.loads((ROOT / "lamps.json").read_text()), separators=(",", ":")))
-        z.write(ROOT / "data" / "world.png", "data/world.png")
+            put(n, text)
+        put("shim.py", (HERE / "shim.py").read_text(encoding="utf8"))
+        put("left_out.json", json.dumps(LEFT_OUT))
+        for n in ("lamps", "keychron_q6_max"):
+            put(f"lights/data/{n}.json", json.dumps(json.loads((ROOT / "lights" / "data" / f"{n}.json").read_text(encoding="utf8")), separators=(",", ":")))
+        put("lights/data/world.png", (ROOT / "lights" / "data" / "world.png").read_bytes())
         for k, name in FONTS.items():
-            z.writestr(f"fonts/{k}.ttf", font(name))
-        for n in ("words", "pairs") if "mindread" in CODE else ():
-            z.writestr(f"data/{n}.txt", "the\t1\n" if n == "words" else "the the\t1\n")
+            put(f"lights/fonts/{k}.ttf", font(name))
+        for n in ("words", "pairs") if "lights/mindread.py" in CODE else ():
+            put(f"lights/data/{n}.txt", "the\t1\n" if n == "words" else "the the\t1\n")
     everything = "\n".join(code.values())
     found = [(w, m[0], everything[max(m.start() - 40, 0):m.end() + 40]) for w in FORBIDDEN for m in re.finditer(w, everything, re.I)]
     return box.getvalue(), found
@@ -174,7 +177,7 @@ if __name__ == "__main__":
     found = [(w, plain[max(m.start() - 40, 0):m.end() + 40]) for w in FORBIDDEN for m in re.finditer(w, plain, re.I)]
     if found:
         sys.exit(f"not built, private words in the page: {found}")
-    (SITE / "index.html").write_text(html, encoding="utf8")
+    (SITE / "index.html").write_text(html, encoding="utf8", newline="\n")
     films = sum(f.stat().st_size for f in (SITE / "films").glob("*.js" if PRIVATE else "*.npz"))
     print(f'{len(lay["scenes"])} scenes, page {len(html) / 1000:.0f} KB, films {films / 1e6:.0f} MB, each fetched when it is wanted')
     print(SITE / "index.html")

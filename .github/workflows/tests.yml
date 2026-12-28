@@ -1,0 +1,25 @@
+name: tests
+on:
+  push: {branches: [main]}
+  pull_request:
+permissions: {contents: read}
+jobs:
+  tests:
+    name: ${{ matrix.part }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:                                 # four machines at once. A test makes sure that no file is forgotten
+        include:
+          - {part: engine, files: test_engine.py test_docs.py test_streamdeck.py}
+          - {part: shows, files: test_scenes.py test_calm.py test_room.py}
+          - {part: stage, files: test_stage.py test_full_send.py test_letters.py test_films.py test_lights.py}
+          - {part: stories, files: test_day.py test_level.py test_signal.py test_night.py test_house.py test_body.py test_finally.py}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
+      - run: python -m tests ${{ matrix.files }}
+        env: {TEST_PROCESSES: 4}

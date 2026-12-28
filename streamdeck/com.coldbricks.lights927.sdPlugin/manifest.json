@@ -1,0 +1,137 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.coldbricks.lights927",
+  "Name": "927 Lights",
+  "Version": "1.0.0.0",
+  "Author": "coldbricks",
+  "Description": "The show on your laptop, live on every key, on the dials and along the touch strip. Pick shows, turn the lights on and off, and mix the room.",
+  "URL": "https://github.com/coldbricks/927-lights",
+  "Icon": "imgs/plugin",
+  "Category": "927 Lights",
+  "CategoryIcon": "imgs/category",
+  "CodePath": "plugin.js",
+  "Nodejs": {
+    "Version": "20",
+    "Debug": "disabled"
+  },
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "6.6"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Profiles": [
+    {
+      "Name": "927 Lights + XL",
+      "DeviceType": 13,
+      "Readonly": false,
+      "DontAutoSwitchWhenInstalled": false,
+      "AutoInstall": false
+    }
+  ],
+  "Actions": [
+    {
+      "UUID": "com.coldbricks.lights927.show",
+      "Name": "Show",
+      "Icon": "imgs/show",
+      "PropertyInspectorPath": "inspector.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "Tooltip": "Plays the show you choose. The key shows its piece of what is on right now.",
+      "States": [
+        {
+          "Image": "imgs/key",
+          "TitleAlignment": "middle",
+          "FontSize": 10,
+          "FontStyle": "Bold"
+        }
+      ]
+    },
+    {
+      "UUID": "com.coldbricks.lights927.switch",
+      "Name": "Switch",
+      "Icon": "imgs/switch",
+      "PropertyInspectorPath": "inspector.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "Tooltip": "Lights on and off, next show, tour, level horizon, key rings, and every kind of light in the room.",
+      "States": [
+        {
+          "Image": "imgs/key",
+          "TitleAlignment": "middle",
+          "FontSize": 10,
+          "FontStyle": "Bold"
+        }
+      ]
+    },
+    {
+      "UUID": "com.coldbricks.lights927.picture",
+      "Name": "Picture",
+      "Icon": "imgs/picture",
+      "PropertyInspectorPath": "inspector.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "SupportedInMultiActions": false,
+      "Tooltip": "A piece of the living picture. Fill as many keys as you like: together they are the lid, or the colors of the keyboard. Press one and a ring goes out from there.",
+      "States": [
+        {
+          "Image": "imgs/key"
+        }
+      ]
+    },
+    {
+      "UUID": "com.coldbricks.lights927.dial",
+      "Name": "Dial",
+      "Icon": "imgs/dial",
+      "PropertyInspectorPath": "inspector.html",
+      "Controllers": [
+        "Encoder"
+      ],
+      "SupportedInMultiActions": false,
+      "Tooltip": "Show, brightness, speed, color or room. Push it to go back to normal.",
+      "Encoder": {
+        "layout": "layouts/strip.json",
+        "TriggerDescription": {
+          "Rotate": "Change",
+          "Push": "Back to normal, or a surprise show",
+          "Touch": "Next show, or a ring"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/key"
+        }
+      ]
+    },
+    {
+      "UUID": "com.coldbricks.lights927.deck",
+      "Name": "Whole deck",
+      "Icon": "imgs/deck",
+      "PropertyInspectorPath": "inspector.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "SupportedInMultiActions": false,
+      "Tooltip": "Stream Deck + XL: the show on every key and along the strip, as one picture without a word on it. Press for a ring, hold to come back. Or open the controls.",
+      "States": [
+        {
+          "Image": "imgs/key",
+          "TitleAlignment": "middle",
+          "FontSize": 11,
+          "FontStyle": "Bold"
+        }
+      ]
+    }
+  ]
+}

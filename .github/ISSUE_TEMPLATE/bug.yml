@@ -1,0 +1,12 @@
+name: It does not work
+description: The page, the program or a light misbehaves
+labels: [bug]
+body:
+  - type: dropdown
+    attributes: {label: Where?, options: [The web page, The laptop, Keychron, Govee, Aputure or amaran, Litra Glow, Stream Deck, Something else]}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: What happens, and what did you expect?}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: What do you use?, description: "Browser and computer for the page. Laptop model, or the exact model of the light, for everything else. If there is a lights.log in the folder, its last lines help. For the Stream Deck: docs/hardware.md says how to make the plugin write a log."}

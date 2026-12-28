@@ -1,35 +1,69 @@
 # 927 Lights
 
-The ROG Strix SCAR 18 has 927 lights that can be driven one by one: 104 keys, 12 around the bottom edge, the logo, and 810 white LEDs on the lid. This plays them as one picture, up to 100 times a second. There are 141 shows.
+**One laptop has 927 lights, and this plays them as one picture.** 104 keys, 12 lamps around the bottom edge, the logo, and 810 white LEDs on the lid of a ROG Strix SCAR 18. There are 141 shows, and the other lights around your desk can join in.
 
-**You do not need the laptop.** Every show runs in your browser, on a 3D model of it: **https://coldbricks.github.io/927-lights/**
+[![Eight of the shows, with a second keyboard and the lights of a room](docs/hero.webp)](https://coldbricks.github.io/927-lights/)
 
-![Nine of the shows](docs/shows.jpg)
+### [Watch it in your browser](https://coldbricks.github.io/927-lights/)
 
-> **Flashing lights.** Some shows are made of strobes. On the page, nothing ever flashes the whole keyboard or the whole lid more than three times in a second, and CALM ONES ONLY leaves just the slow ones. If flashing lights can give you a seizure, please skip this.
+You do not need the laptop. The page runs the real program on a 3D model, and the model gets the same bytes the laptop gets, at the same pace. Press **THE ROOM**, and a second keyboard, eight lamps and the ceiling play along.
+
+> **Flashing lights.** Some shows are made of strobes. Nothing on the page flashes the whole keyboard or the whole lid more than three times in a second, and CALM ONES ONLY leaves just the slow ones. If flashing lights can give you a seizure, please skip this.
+
+## It plays on your other lights, too
+
+| | What it does | How it talks |
+|---|---|---|
+| **Keychron Q6 Max** | every key plays what the same key on the laptop does | USB, with the firmware it comes with. Nothing flashed, nothing saved |
+| **Govee lights** | lamps around you: the light bar of the laptop, only bigger | your own network. No cloud, no account, no key |
+| **Aputure and amaran** | the ceiling becomes the sky over the picture | the amaran Desktop app on your PC |
+| **Logitech Litra Glow** | the light on your face, as warm and as bright as the show | USB |
+| **Stream Deck** (new, not tried on a real one yet) | every key and the strip become one living picture, and a second page runs everything | a plugin for Elgato's app |
+| **Anything else** | the running show, 100 pictures a second, for your own program | [HTTP and WebSocket](docs/api.md), or [a small Python class](docs/hardware.md#add-a-light) |
+
+All of it is off until you switch it on. When the show ends, **every light goes back to how it was**. If the PC crashes in between, one command does it. Speeds, limits and what it was tried on: [docs/hardware.md](docs/hardware.md).
+
+![The whole Stream Deck + XL as one picture: AURORA, KOI POND, INFERNO, CHRISTMAS EVE](docs/streamdeck.webp)
+
+*What the plugin draws on a Stream Deck + XL, 60 times a second. No icons, no words: press a key and a ring runs through the picture, hold it and your own page is back.*
 
 ## Start with these
 
-| Show | What happens |
-|---|---|
-| RED-EYE 4AM | Window seat. The strobe lights up the cloud, everybody is asleep, and then the sun |
-| SOUNDCHECK | One drum at a time in an empty arena. The sound needs a quarter of a second to the back wall, and you see it come home |
-| BALD MOUNTAIN, BRUNSWICK, NY | A real hill with real towers. The photocell clicks, and 738 feet of slow red come on |
-| ABOVE THE STORM | A night flight over ray-traced clouds, with live lightning inside them |
-| TOWER LIGHTS 2AM | Twelve towers, each on its own clock. Wait two minutes and all of them blink at once |
-| QRST | A real heartbeat runs across the keys. Then the alarm goes off, and he is only brushing his teeth |
-| POPCORN 1AM | Everybody is asleep. Hit the space bar at 0:01, before it beeps |
-| HALF HOUR | The doors are still closed. Nothing happens, beautifully |
+<table>
+<tr>
+<td width="50%" valign="top"><a href="https://coldbricks.github.io/927-lights/#baldmountain"><img src="docs/baldmountain.webp" width="100%" alt="BALD MOUNTAIN"></a><br><b>BALD MOUNTAIN.</b> A real hill with real towers. The photocell clicks, and 738 feet of slow red come on</td>
+<td width="50%" valign="top"><a href="https://coldbricks.github.io/927-lights/#qrst"><img src="docs/qrst.webp" width="100%" alt="QRST"></a><br><b>QRST.</b> A real heartbeat runs across the keys. Then the alarm goes off, and he is only brushing his teeth</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://coldbricks.github.io/927-lights/#cruise"><img src="docs/cruise.webp" width="100%" alt="CRUISE NIGHT"></a><br><b>CRUISE NIGHT.</b> Eight cars of the 1950s, drawn from their real dimensions. Guess the car</td>
+<td width="50%" valign="top"><a href="https://coldbricks.github.io/927-lights/#popcorn"><img src="docs/popcorn.webp" width="100%" alt="POPCORN 1AM"></a><br><b>POPCORN 1AM.</b> Everybody is asleep. Hit the space bar at 0:01, before it beeps</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://coldbricks.github.io/927-lights/#halfhour"><img src="docs/halfhour.webp" width="100%" alt="HALF HOUR"></a><br><b>HALF HOUR.</b> The doors are still closed. Nothing happens, beautifully</td>
+<td width="50%" valign="top"><a href="https://coldbricks.github.io/927-lights/#tide"><img src="docs/tide.webp" width="100%" alt="GLOW TIDE"></a><br><b>GLOW TIDE.</b> A bay full of glowing plankton. Only moving water shines</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://coldbricks.github.io/927-lights/#ghostlight"><img src="docs/ghostlight.webp" width="100%" alt="GHOST LIGHT"></a><br><b>GHOST LIGHT.</b> Everybody went home. One bulb stays on, in case somebody is still here</td>
+<td width="50%" valign="top"><a href="https://coldbricks.github.io/927-lights/#cherenkov"><img src="docs/cherenkov.webp" width="100%" alt="CHERENKOV"></a><br><b>CHERENKOV.</b> The blue at the bottom of a reactor pool</td>
+</tr>
+</table>
 
-Play it some music (YOUR SONG on the page) and the arena shows follow the kick drum.
+**[All 141 shows, with pictures](docs/shows.md)**
 
-## What is real about them
+No show writes a word on the lid by itself, except where the numbers are the point: a flight, a price, a score. Your own words always show. Captions are one switch away.
 
-Most shows are built on something true, and the top of each `scenes_*.py` file says what and where it comes from. The A320's strobes fire at the times in their maker's datasheet. The lid of FM RADIO is the spectrum of a real FM station, one kilohertz a column. A stubbed toe hurts in three waves, at 55, 15 and 1.2 meters a second.
+## How true is it?
 
-## On a SCAR 18
+A show about something real has to be right. The approach lights run toward the runway twice a second and stop 1,000 feet before it. The A320 flashes at the times in its strobe maker's chart. The moon is in tonight's phase, to within ten minutes. A stubbed toe arrives in three waves: touch at 55 meters a second, sharp pain at 15, dull pain at 1.2.
 
-Windows 11 and Python 3.12. **Tested on exactly one laptop, a G835LX.** It reads the model name first and leaves every other laptop alone.
+**[Every claim, where it comes from, and how sure it is](docs/accuracy.md)**, with a list of what we got wrong. A wrong number is a bug, so please report it like one.
+
+## Run it
+
+Windows 11 and Python 3.12.
+
+- **On a ROG Strix SCAR 18** it plays the laptop and everything around it. Tried on one, a G835LX.
+- **On any other PC** it plays on the lights around it: Keychron, Govee, Aputure, Litra, Stream Deck. It reads the model name first, and never touches the lights of a laptop it does not know. (Tried with the laptop part switched off, not on another PC yet.)
 
 ```
 git clone https://github.com/coldbricks/927-lights
@@ -39,24 +73,32 @@ powershell -ExecutionPolicy Bypass -File setup.ps1
 
 - **Ctrl+Alt+A** turns it on and off, **Ctrl+Alt+N** plays the next show. Everything else is in the panel at http://127.0.0.1:8835/, which only your own machine can open.
 - Off means closed. Nothing keeps running, nothing starts with Windows, and the lights go back to Armoury Crate.
-- After a crash: `.venv\Scripts\python engine.py --release`
-- Got another ROG laptop with the same lid? `engine.py --any-laptop` skips the model check. Nobody has tried it, so that is at your own risk.
-- On the laptop, two shows that follow the sound (BOOM and KITT) are exempt from the limit of three flashes a second.
+- After a crash, this puts every light back: `.venv\Scripts\python -m lights --release`
+- **Two shows may flash faster than three times a second on the laptop itself:** BOOM and KITT follow your music. On the page they may not.
 
 ## How it works
 
-- **Keys, bar and logo** are a standard HID LampArray, the thing behind Windows Dynamic Lighting (USB 0B05:19B6). Sending all 117 every time gives about 50 updates a second. Sending the 48 that changed the most gives about 100.
-- **The lid** (USB 0B05:193B) takes three packets a picture, 60 times a second. It is a slanted banner of 15 rows and 68 columns, and from behind it falls 35 degrees. Words run along it; anything with a horizon is drawn level with the laptop instead (`geometry.py`).
-- **A show** is a small class. Its `step` returns 117 colors and one 15 x 68 picture.
-- **The films** in `films/` were ray-traced or simulated once on an RTX 5090. Every light in every frame is the average of up to hundreds of rays. Playing one costs next to nothing. The scripts are in `bake/`.
-- **The page** runs the very same Python in your browser, with Pyodide, and draws the laptop with three.js. `python web/build.py` builds `index.html` (it needs `pip install fonttools`). To try it at home: `python -m http.server`, then open http://localhost:8000/.
+```mermaid
+flowchart LR
+    show["a show<br>117 colors + a 15 x 68 picture"] --> engine["the engine<br>100 pictures a second"]
+    engine --> guard["the guard<br>at most 3 flashes a second"]
+    guard --> laptop["the laptop<br>keys 104/s, lid 60/s"]
+    guard --> room["the room<br>which light sees what"]
+    room --> more["Keychron, Govee,<br>Aputure, Litra"]
+    guard --> page["panel, Stream Deck,<br>your own program"]
+```
+
+- **A show** is a small class in `lights/shows/`. It gets the time, the music, the keys you press and live data, and returns 117 colors and one white picture.
+- **The films** in `films/` were ray-traced or simulated once on an RTX 5090 (`bake/`). Every light in every frame is the average of up to hundreds of rays. Playing one costs next to nothing.
+- **The web page** is the same Python, running in your browser with Pyodide, and three.js draws the laptop. `python web/build.py` builds it.
 
 ## Make your own
 
 ```python
-from geometry import IS_KEY, U, V, X
-from scenes import TAU, Scene, gauss, paint, rgb
 import numpy as np
+from lights.brush import TAU, gauss, paint, rgb
+from lights.geometry import IS_KEY, U, X
+from lights.shows.base import Scene
 
 
 class Lighthouse(Scene):
@@ -70,7 +112,7 @@ class Lighthouse(Scene):
         return keys, lid
 ```
 
-Put it in a `scenes_*.py` file, add it to a group in `scenes.py`, and look at it without any hardware: `python sheet.py out.png lighthouse`. Tests: `python run_tests.py`.
+[docs/make-a-show.md](docs/make-a-show.md) takes it from there, and you can see the result without any hardware. Tests: `python -m tests`.
 
 ## Privacy
 
@@ -81,8 +123,8 @@ Put it in a `scenes_*.py` file, add it to a group in `scenes.py`, and look at it
 
 ## Thanks
 
-- [G-Helper](https://github.com/seerge/g-helper) and [asusctl](https://gitlab.com/asus-linux/asusctl), whose code shows how these lids talk.
+- [G-Helper](https://github.com/seerge/g-helper) and [asusctl](https://gitlab.com/asus-linux/asusctl), whose code shows how these lids talk. Keychron, for open firmware.
 - City lights: NASA Earth Observatory, Black Marble 2016. Coastlines: Natural Earth. Both are public domain.
 - Fonts: see `web/fonts/README.md`.
 
-ROG, SCAR and AniMe Vision are trademarks of ASUS, which has nothing to do with this. Airlines, airplanes and shows that appear here are tributes and belong to their owners. Code and films: MIT license.
+ROG, SCAR and AniMe Vision are trademarks of ASUS. Keychron, Govee, Aputure, amaran, Logitech, Litra, Elgato and Stream Deck belong to their owners. None of them has anything to do with this. Airlines, airplanes and shows that appear here are tributes. Code and films: MIT license.

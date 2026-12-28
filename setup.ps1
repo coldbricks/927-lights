@@ -29,5 +29,5 @@ function Save-Link($Path, $Arguments, $Key, $About) {
     $link.Save()
 }
 Save-Link (Join-Path $StartMenu "927 Lights.lnk") "toggle.py" $Hotkey "927 Lights lights on / off"
-Save-Link (Join-Path $PSScriptRoot "927 Lights.lnk") "engine.py --open" $null "927 Lights panel"
+Save-Link (Join-Path $PSScriptRoot "927 Lights.lnk") "-m lights --open" $null "927 Lights panel"
 "927 Lights is set up. $Hotkey turns the lights on and off."

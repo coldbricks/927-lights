@@ -1,0 +1,163 @@
+"""Govee lights, over Govee's own LAN interface. No cloud, no account, no key.
+
+  Every light needs "LAN Control" switched on once, in the Govee Home app: the light, settings, LAN Control.
+  find     {"msg": {"cmd": "scan", ...}} to 239.255.255.250, port 4001. Answers come back on port 4002
+  read     devStatus to the light, port 4003
+  set      turn, brightness, colorwc, port 4003. Nothing confirms these, so every few seconds we ask what the light really shows
+
+https://app-h5.govee.com/user-manual/wlan-guide. Only one program can hear the answers on port 4002: if another one has it, this one leaves the lights alone, because it could not put them back.
+A light that was playing one of Govee's own scenes comes back in a plain color. The interface tells what color a light has, but not which scene.
+"""
+import json
+import socket
+import time
+from lights.clock import nap
+from lights.outputs import Output, forget, remember, waiting
+
+GROUP, FIND, HEAR, TALK = "239.255.255.250", 4001, 4002, 4003
+SCAN = {"cmd": "scan", "data": {"account_topic": "reserve"}}
+STATUS = {"cmd": "devStatus", "data": {}}
+
+
+def networks():
+    """Our own addresses. A search has to leave through every one of them: with a VPN or a virtual machine around, Windows picks the wrong one."""
+    try:
+        return sorted({a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)} - {"127.0.0.1"}) or [""]
+    except OSError:
+        return [""]
+
+
+class Govee(Output):
+    period = 1 / 20                                         # a light takes about this many changes a second; more only makes it stutter
+    ASK, LOOK = 4.0, 15.0                                   # seconds between two questions "what do you show?", and between two searches for new lights
+
+    def __init__(self):
+        super().__init__()
+        self.level = .3                                     # how bright a light may get at most, 0..1
+
+    def open(self):
+        h = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            h.bind(("", HEAR))
+        except OSError:
+            h.close()
+            raise OSError("another program already listens for Govee lights (port 4002)") from None
+        h.setblocking(False)
+        end = time.monotonic() + 2.5
+        while time.monotonic() < end and not self._halt.is_set():
+            self.look(h)
+            for _ in range(20):
+                self.hear(h)
+                nap(.02)
+        if not self.lights:
+            h.close()
+            raise OSError("no Govee light answered. Is LAN Control on, in the Govee Home app?")
+        self.shown, self.asked, self.looked = {}, 0.0, time.monotonic()
+        self.mine = {i: was for i, was in waiting("govee").items() if i in self.lights}          # an earlier run could not put these back
+        return h
+
+    def look(self, h):
+        for me in networks():
+            try:
+                if me:
+                    h.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(me))
+                h.sendto(json.dumps({"msg": SCAN}).encode(), (GROUP, FIND))
+            except OSError:
+                pass                                        # a network that is not up
+
+    def say(self, h, ip, cmd, data=None):
+        try:
+            h.sendto(json.dumps({"msg": {"cmd": cmd, "data": data or {}}}).encode(), (ip, TALK))
+        except OSError:
+            pass                                            # gone from the network: it shows, because it stops reporting
+
+    def hear(self, h):
+        while True:
+            try:
+                raw, (ip, _) = h.recvfrom(4096)
+                msg = json.loads(raw)["msg"]
+                cmd, data = msg["cmd"], msg["data"]
+            except BlockingIOError:
+                return
+            except (OSError, ValueError, KeyError, TypeError):
+                continue                                    # a light that just left, or somebody else's noise
+            if not isinstance(data, dict):
+                continue
+            if cmd == "scan" and isinstance(data.get("device"), str):
+                d = self.lights.setdefault(data["device"], dict(name=str(data.get("sku", "Govee"))[:24], state=None, seen=0.0))
+                d["ip"] = ip
+                if d["state"] is None:
+                    self.say(h, ip, "devStatus")
+            elif cmd == "devStatus" and "onOff" in data:
+                for d in self.lights.values():
+                    if d.get("ip") == ip:
+                        d["state"], d["seen"] = data, time.time()
+                        self.seen = d["seen"]
+
+    def write(self, h, frame):
+        """frame: {id: (r, g, b) bytes}, only the lights that play. Each one hears from us only when its color changed."""
+        self.hear(h)
+        now, sent = time.monotonic(), False
+        for i in [i for i in self.mine if i not in frame]:
+            self.back(h, i)                                 # it does not play any more
+        most = max(round(100 * self.level), 1)
+        for i, rgb in frame.items():
+            d, rgb = self.lights.get(i), tuple(int(v) for v in rgb)
+            if d is None or d["state"] is None:
+                continue                                    # never touch a light before we know how to put it back
+            if i not in self.mine:
+                self.mine[i] = remember(f"govee {i}", d["state"])
+                self.say(h, d["ip"], "turn", dict(value=1))
+            if self.shown.get(i, ())[:1] != (most,):
+                self.say(h, d["ip"], "brightness", dict(value=most))
+            if self.shown.get(i) != (most, rgb):
+                self.say(h, d["ip"], "colorwc", dict(color=dict(zip("rgb", rgb)), colorTemInKelvin=0))
+                self.shown[i], sent = (most, rgb), True
+        if now - self.asked > self.ASK:
+            self.asked = now
+            for d in self.lights.values():
+                self.say(h, d["ip"], "devStatus")
+        if now - self.looked > self.LOOK:
+            self.looked = now
+            self.look(h)
+        return sent
+
+    def restore(self, h, i):
+        """Color first, then brightness, then off: a lamp that was dark must not flash up on the way."""
+        was, ip = self.mine[i], self.lights[i]["ip"]
+        if not was.get("onOff"):
+            self.say(h, ip, "turn", dict(value=0))
+        self.say(h, ip, "colorwc", dict(color=was.get("color") or dict(r=0, g=0, b=0), colorTemInKelvin=was.get("colorTemInKelvin", 0)))
+        self.say(h, ip, "brightness", dict(value=was.get("brightness", 100)))
+        if not was.get("onOff"):
+            self.say(h, ip, "turn", dict(value=0))
+
+    @staticmethod
+    def same(now, was):
+        return bool(now) and all(now.get(k) == was.get(k) for k in (("onOff", "brightness", "color", "colorTemInKelvin") if was.get("onOff") else ("onOff",)))
+
+    def back(self, h, *ids, seconds=4.0):
+        """Put lights back, and ask them until they say themselves that they are. Nothing confirms a single command, so it is said again until then."""
+        ids, end = set(ids), time.monotonic() + seconds
+        while ids and time.monotonic() < end:
+            for i in ids:
+                self.restore(h, i)
+            nap(.3)
+            for i in ids:
+                self.lights[i]["state"] = None
+                self.say(h, self.lights[i]["ip"], "devStatus")
+            for _ in range(20):
+                nap(.02)
+                self.hear(h)
+                if all(self.lights[i]["state"] for i in ids):
+                    break
+            for i in [i for i in ids if self.same(self.lights[i]["state"], self.mine[i])]:
+                forget(f"govee {i}")
+                ids.discard(i)
+                del self.mine[i]
+                self.shown.pop(i, None)
+        for i in ids:                                       # it does not answer: it stays on the list on disk
+            self.mine.pop(i), self.shown.pop(i, None)
+
+    def release(self, h):
+        self.back(h, *self.mine)

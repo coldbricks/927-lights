@@ -3,7 +3,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2304090E'/%3E%3Cg fill='%2365E7B1'%3E%3Crect x='3' y='3' width='2' height='2'/%3E%3Crect x='6' y='5' width='2' height='2'/%3E%3Crect x='9' y='7' width='2' height='2'/%3E%3Crect x='12' y='9' width='2' height='2'/%3E%3Crect x='3' y='6' width='2' height='2'/%3E%3Crect x='6' y='8' width='2' height='2'/%3E%3Crect x='9' y='10' width='2' height='2'/%3E%3Crect x='12' y='12' width='2' height='2'/%3E%3C/g%3E%3C/svg%3E">
 <meta name="description" content="141 light shows for the 927 lights of one laptop. Watch them all in your browser.">
 <meta property="og:title" content="927 LIGHTS"><meta property="og:description" content="141 light shows for the 927 lights of one laptop. Watch them all in your browser.">
-<meta property="og:image" content="https://coldbricks.github.io/927-lights/docs/shows.jpg"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:image" content="https://coldbricks.github.io/927-lights/docs/social.jpg"><meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="">
 <style>
 *{box-sizing:border-box}
@@ -19,10 +19,16 @@ button:disabled{opacity:.45;cursor:default}
 .window{background:var(--panel);border:1px solid var(--border);border-radius:12px}
 .title{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--border);color:var(--info);font-weight:700;letter-spacing:.06em}
 .small{font-size:12px;color:var(--muted)}
+a{color:var(--second);text-underline-offset:3px}
+a:hover{color:var(--bright)}
+.links{display:flex;flex-wrap:wrap;gap:4px 16px;letter-spacing:.04em}
 #room{grid-area:room;position:relative;overflow:hidden}
 #room canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #room canvas:active{cursor:grabbing}
 .seat{position:absolute;top:14px;padding:3px 9px;color:var(--muted);font-size:12px;letter-spacing:.08em;pointer-events:none;background:color-mix(in srgb,var(--bg) 70%,transparent)}
+#seam{position:absolute;pointer-events:none}
+#seam.beside{inset:0 calc(50% - 26px);background:linear-gradient(90deg,transparent,var(--bg) 46% 54%,transparent)}
+#seam.below{inset:calc(50% - 20px) 0;background:linear-gradient(transparent,var(--bg) 46% 54%,transparent)}
 #start{position:absolute;inset:0;display:grid;place-items:center;padding:16px;background:color-mix(in srgb,var(--bg) 45%,transparent)}
 #start .window{max-width:520px}
 #start .body{padding:14px 16px 16px;display:grid;gap:12px}
@@ -44,17 +50,17 @@ button:disabled{opacity:.45;cursor:default}
 </style>
 </head><body>
 <main id="room"><canvas id="view"></canvas>
- <div class="seat" id="seat0">YOUR SEAT</div><div class="seat" id="seat1">EVERYBODY ELSE</div>
+ <div id="seam"></div><div class="seat" id="seat0">YOUR SEAT</div><div class="seat" id="seat1">EVERYBODY ELSE</div>
  <div id="start"><section class="window" aria-labelledby="st"><div class="title"><span id="st">BEFORE THE DOORS OPEN</span><span id="load">LOADING</span></div><div class="body">
   <p>One laptop, 117 colored lamps, 810 white ones. This is not a video: it is the real program, running in your browser.</p>
   <p>Some shows flash hard. The engine never lets the whole picture flash more than three times in a second. If flashing light can hurt you, take the calm ones: no part of the picture flashes more than once a second there.</p>
   <div class="row"><button id="go" disabled>START</button><button id="calm" disabled>CALM ONES ONLY</button></div>
-  <p class="small">Works on a ROG Strix SCAR 18 (G835). Looks good on anything.</p></div></section></div>
+  <p class="small">It runs on a ROG Strix SCAR 18. Your Keychron, Govee, Aputure, amaran or Litra light can join in: <a href="https://github.com/coldbricks/927-lights">see how</a>.</p></div></section></div>
 </main>
 <section id="now"><div><div id="name">HALF HOUR</div><div id="tag" class="small">doors still closed</div></div>
- <div id="keys"><button id="prev" title="Previous show">PREV</button><button id="next" title="Next show">NEXT</button><button id="tour" aria-pressed="false">TOUR</button><button id="sides">BOTH SIDES</button><button id="beat" aria-pressed="false">PLAY A BEAT</button><button id="song">YOUR SONG</button><input id="file" type="file" accept="audio/*" hidden></div>
+ <div id="keys"><button id="prev" title="Previous show">PREV</button><button id="next" title="Next show">NEXT</button><button id="tour" aria-pressed="false">TOUR</button><button id="sides">BOTH SIDES</button><button id="around" aria-pressed="false" title="A second keyboard, lamps around you, light on the ceiling">THE ROOM</button><button id="words" aria-pressed="false" title="Some shows can write on the lid: names, places, punch lines">CAPTIONS</button><button id="beat" aria-pressed="false">PLAY A BEAT</button><button id="song">YOUR SONG</button><input id="file" type="file" accept="audio/*" hidden></div>
  <div id="says" role="status"></div></section>
-<nav id="list"><header><h1>927 LIGHTS</h1><p class="small">Drag to look around. Tap a key, or type: the shows feel it.</p><select id="theme" title="Theme" aria-label="Theme"></select></header><div id="shows"></div></nav>
+<nav id="list"><header><h1>927 LIGHTS</h1><p class="small">Drag to look around. Tap a key, or type: the shows feel it.</p><p class="small links"><a href="https://github.com/coldbricks/927-lights">CODE AND HARDWARE</a><a href="https://github.com/coldbricks/927-lights/blob/main/docs/accuracy.md">HOW TRUE IS IT?</a></p><p class="small" id="roomsays" hidden>The room is made up. The light in it is what the program sends to a Keychron keyboard, Govee lamps and an Aputure light at the ceiling.</p><select id="theme" title="Theme" aria-label="Theme"></select></header><div id="shows"></div></nav>
 <script type="text/plain" id="worker">/*WORKER*/</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
 <script>/*PACK*/</script>

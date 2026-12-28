@@ -1,6 +1,9 @@
 """CRUISE NIGHT. Eight cars of the 1950s roll down the strip after dark. Each one pulls in, cruises along under the street
-lamps while neon slides over its paint, and pulls away; then the lid says what it was. One street, seen from both sides:
-from the keyboard the cars drive to the right, from behind the lid to the left, like a car that passes between you."""
+lamps while neon slides over its paint, and pulls away. With captions on, the year and the name follow it. One street, seen from both sides:
+from the keyboard the cars drive to the right, from behind the lid to the left, like a car that passes between you.
+
+python bake/cruise.py          all of it. The seconds with lettering are filmed twice, the second time without: captions are off unless somebody wants them
+python bake/cruise.py bare     only that second take, added to the film that is there"""
 from PIL import Image, ImageDraw, ImageFont
 from studio import *
 import garage as G
@@ -112,7 +115,10 @@ def shifted(pic, x):
     return F.grid_sample(pic[None, None].expand(len(x), -1, -1, -1), at, mode="bilinear", align_corners=False)[:, 0]
 
 
-def scene(t):
+BARE = 6.0                                                  # from this second of a car's turn on there is lettering, on the lid and on the keys
+
+
+def scene(t, words=True):
     """The street at times t (B,), all of the same car: color for the keys (B, 3, H, W) and gray for the lid (B, H, W)."""
     n = int(float(t[len(t) // 2]) // SEG) % len(CAR)
     car, s = CAR[n], torch.remainder(t, SECS) - n * SEG
@@ -140,7 +146,7 @@ def scene(t):
         white += near
         col += (torch.exp(-(torch.hypot(Xv[None] - b(px), Yv[None] - 9.6) / 2.2) ** 2) * .7)[:, None] * rgb("#FFD890")[None, :, None, None]
     dash = smooth((torch.remainder(Xv[None] - b(DRIVE * t), 16) - 8).abs(), 4.6, 5.0) * smooth(-6.05 - Yv, -.1, .1)
-    gray += dash * (.30 - .20 * b(smooth(s, 5.9, 6.3) * smooth(8.95 - s, 0, .3)))
+    gray += dash * (.30 - .20 * b(smooth(s, 5.9, 6.3) * smooth(8.95 - s, 0, .3)) * words)
     # ---- the car
     x = path(s)
     y = .10 * torch.sin(t * TAU * 1.5) * torch.exp(-s / 3) + (.20 * torch.sin(t * TAU * 8) * torch.sin(t * TAU * 1.0) if car.name == "beetle" else 0)
@@ -187,7 +193,7 @@ def scene(t):
     under = smooth(-5.7 - Yv, 0, .8) * smooth(car.half - (Xv[None] - b(x)).abs(), 0, 3)
     col += (under * .28)[:, None] * rgb(PAINT[car.name])[None, :, None, None]
     # ---- what was it?
-    for pic, t0, t1 in ((YEAR[n], 6.05, 7.05), (NAME[n], 7.22, 8.62)):
+    for pic, t0, t1 in ((YEAR[n], 6.05, 7.05), (NAME[n], 7.22, 8.62)) if words else ():
         if s.max() > t0 and s.min() < t1 + .4:
             q = shifted(pic, slide(s, t0, t1))
             sweep = torch.exp(-((Xv[None] - .35 * Yv - b(-34 + 75 * (s - t0 - .42) / .55)) / 4) ** 2)
@@ -195,18 +201,18 @@ def scene(t):
     return col, gray
 
 
-def film(times):
+def film(times, words=True):
     """Frames at the given times, linear light: keys (T, 117, 3), lid (T, 810)."""
     K, L = torch.zeros(len(times), g.N, 3, device=D), torch.zeros(len(times), g.LID_N, device=D)
     o = ((torch.arange(SUB, device=D) + .5) / SUB - .5) * .9 / FPS
     for i, t in enumerate(times):
         if i % 300 == 299: print(f"{i + 1} of {len(times)}", flush=True)
-        col, gray = scene(float(t) + o)
+        col, gray = scene(float(t) + o, words)
         K[i] = TO_KEYS @ col.mean(0).reshape(3, -1).T
         # the year, key by key: a key belongs to a digit or it does not
         s, n = float(t) % SEG, int(float(t) // SEG) % len(CAR)
         on = ease((s - 6.15) / .3) * ease((8.75 - s) / .35)
-        if on:
+        if on and words:
             sweep = torch.exp(-((KEYS[:, 0] / KEYS_PER + 34 - 75 * (s - 6.75) / .9) / 5) ** 2)
             want = rgb(PAINT[CAR[n].name])[None] * .95 + sweep[:, None] * .8
             K[i] = K[i] * (1 - on * (.62 + .38 * KYEAR[n]))[:, None] + want * (on * KYEAR[n])[:, None]
@@ -214,12 +220,27 @@ def film(times):
     return K, L
 
 
+def bare():
+    """The film again from the second a car is gone until the next one comes, without a word."""
+    out = HERE.parent / "films" / "cruise.npz"
+    with np.load(out) as z:
+        reel = {k: z[k] for k in z.files}
+    times = torch.arange(round(SECS * FPS)) / FPS
+    K, L = film(times[torch.arange(len(times)) % round(SEG * FPS) >= round(BARE * FPS)], words=False)
+    k, l = grade(tone(K, 8.0), lid=1 - torch.exp(-L.clamp_min(0)), **LOOK)
+    np.savez_compressed(out, **reel | dict(bare_keys=to_bytes(k, 1.8), bare_lid=to_bytes(l, 1.6)))
+    print(f"without words: {len(k)} frames, {out.stat().st_size / 2**20:.1f} MB")
+
+
 if __name__ == "__main__":
     t0 = time.perf_counter()
     part = [a for a in sys.argv[1:] if "/" in a]            # "2/3" renders the second third, to run three at once; "join" puts them together
     times = torch.arange(round(SECS * FPS)) / FPS
     tmp = lambda n: HERE / f"cruise_{n}.tmp.pt"
-    if part:
+    if "bare" in sys.argv:
+        bare()
+        print("bare:", round(time.perf_counter() - t0, 1), "s")
+    elif part:
         n, of = map(int, part[0].split("/"))
         torch.save([x.cpu() for x in film(times[len(times) * (n - 1) // of: len(times) * n // of])], tmp(n))
         print("part", n, round(time.perf_counter() - t0, 1), "s")
@@ -232,4 +253,5 @@ if __name__ == "__main__":
         else:
             K, L = film(times)
         finish("cruise", K, L, burn=8.0, look=LOOK, cars=np.array([c.full for c in CAR]))
+        bare()
         print("cruise:", round(time.perf_counter() - t0, 1), "s")

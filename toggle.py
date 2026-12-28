@@ -22,5 +22,5 @@ if __name__ == "__main__":
         c.getresponse()
     else:
         sys.path.insert(0, str(Path(__file__).parent))
-        import engine
+        from lights import engine
         engine.main()

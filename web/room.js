@@ -80,7 +80,7 @@ const spill = new THREE.Mesh(new THREE.PlaneGeometry(SX, SZ), new THREE.ShaderMa
 spill.rotation.x = -Math.PI / 2; spill.position.y = .004; scene.add(spill);
 
 // Keycaps: one flat picture says which lamp is under every spot, a tiny texture says what each lamp does right now.
-const KX = 18, KY = 46, KW = 364, KH = 138, S = 2048 / KW, lampPix = new Uint8Array(N * 4), lampTex = new THREE.DataTexture(lampPix, N, 1); lampTex.minFilter = lampTex.magFilter = THREE.NearestFilter;
+const KX = 18, KY = 46, KW = 364, KH = 138, S = 2048 / KW, lampPix = new Uint8Array(N * 4).fill(255), lampTex = new THREE.DataTexture(lampPix, N, 1); lampTex.minFilter = lampTex.magFilter = THREE.NearestFilter;
 function keycaps() {
   const [a, b] = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = 2048; c.height = Math.round(KH * S); return c; }), m = a.getContext('2d'), n = b.getContext('2d');
   m.fillStyle = n.fillStyle = '#000'; m.fillRect(0, 0, 2048, 2048); n.fillRect(0, 0, 2048, 2048); m.textAlign = 'center'; m.textBaseline = 'middle'; m.globalCompositeOperation = 'lighter';
@@ -97,7 +97,7 @@ function keycaps() {
 const top = new THREE.Mesh(new THREE.PlaneGeometry(MM(KW), MM(KH)), new THREE.ShaderMaterial({ transparent: true, uniforms: { mask: { value: null }, which: { value: null }, lamps: { value: lampTex } },
   vertexShader: 'varying vec2 at;void main(){at=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader: `varying vec2 at;uniform sampler2D mask,which,lamps;void main(){vec4 m=texture2D(mask,at);if(m.r<.05)discard;float i=floor(texture2D(which,at).r*255.+.5)-1.;vec4 l=texture2D(lamps,vec2((i+.5)/117.,.5));
-   vec3 c=pow(l.rgb,vec3(1.8))*max(l.a*4.,1.);gl_FragColor=vec4(vec3(.010,.011,.014)+c*(.42+1.45*m.g+.75*m.b),m.r);}` }));
+   vec3 c=l.rgb;gl_FragColor=vec4(vec3(.010,.011,.014)+c*(.42+1.45*m.g+.75*m.b),m.r);}` }));
 top.rotation.x = -Math.PI / 2; top.position.copy(board(KX + KW / 2, KY + KH / 2)).y += .024; scene.add(top);
 document.fonts.load('700 48px "927"').catch(() => { }).then(() => { const k = keycaps(); top.material.uniforms.mask.value = k.mask; top.material.uniforms.which.value = k.which; });
 
@@ -114,12 +114,46 @@ hinge.add(LED);
 // The logo lamp. The real lid has ASUS's eye here; that is their trademark, so this one has our number.
 const badge = new THREE.Mesh(new THREE.PlaneGeometry(.92, .50), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false })); badge.position.copy(back(311, 104, .0345)); badge.rotation.y = Math.PI; badge.visible = false; hinge.add(badge);
 document.fonts.load('700 48px "927"').catch(() => { }).then(() => { const c = document.createElement('canvas'); c.width = 460; c.height = 250; const x = c.getContext('2d'); x.setTransform(1, 0, -.21, 1, 26, 0); x.font = '700 262px "927",Bahnschrift,"Arial Narrow",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.fillText('927', 230, 138, 400); const t = new THREE.CanvasTexture(c); t.anisotropy = 8; badge.material.map = t; badge.material.needsUpdate = true; badge.visible = true; });
-const paper = document.createElement('canvas'); paper.width = 1280; paper.height = 800; const ink = paper.getContext('2d'), sheet = new THREE.CanvasTexture(paper); sheet.colorSpace = THREE.SRGBColorSpace; sheet.anisotropy = 8;
-const screen = new THREE.Mesh(new THREE.PlaneGeometry(3.877, 2.423), new THREE.MeshBasicMaterial({ map: sheet, color: 0x8a8a8a })); screen.position.set(0, LH - .045 - 1.2115, .0338); hinge.add(screen);
-function screenSays(name, tag, line) {
-  ink.fillStyle = css('--recess') || '#000'; ink.fillRect(0, 0, 1280, 800); ink.textBaseline = 'top';
-  const text = (s, px, y, color, weight = 700) => { ink.font = `${weight} ${px}px "927",Bahnschrift,sans-serif`; ink.fillStyle = css(color); let row = ''; for (const w of s.split(' ')) { if (ink.measureText(row + w).width > 1120) { ink.fillText(row, 80, y); y += px * 1.25; row = ''; } row += w + ' '; } ink.fillText(row, 80, y); return y + px * 1.4; };
-  let y = text(name, 104, 230, '--bright'); y = text(tag, 40, y + 6, '--muted', 400); text(line, 40, y + 26, '--second', 400); ink.fillStyle = css('--brand'); ink.fillRect(80, 196, 120, 8); sheet.needsUpdate = true;
+const screen = new THREE.Mesh(new THREE.PlaneGeometry(3.877, 2.423), new THREE.MeshStandardMaterial({ color: 0x07080a, roughness: .42, metalness: 0 })); screen.position.set(0, LH - .045 - 1.2115, .0338); hinge.add(screen);      // off: the lights are the show
+
+// ---- the room ----------------------------------------------------------------------------------------------
+// Off until you press THE ROOM. The place is made up; what is on the second keyboard, the eight lamps around the desk and the ceiling is what the program sends to real ones.
+const chamber = new THREE.Group(), BOARD = LAY.board, RING = LAY.around.length; chamber.visible = false; scene.add(chamber);
+const ringLight = new Float32Array(RING * 3), skyLight = new THREE.Vector3(), towards = LAY.around.map(a => [Math.sin(a * Math.PI / 180), -Math.cos(a * Math.PI / 180)]);
+const boardPix = new Uint8Array(BOARD.length * 4).fill(255), boardTex = new THREE.DataTexture(boardPix, BOARD.length, 1); boardTex.minFilter = boardTex.magFilter = THREE.NearestFilter;
+{ // a full-size keyboard, about 445 x 137 mm: a metal case, dark keycaps, and the light comes out between them
+  const [bx, bz] = [2.53, -.06], group = new THREE.Group(), BW = 437.6, BH = 122, P = 2048 / BW; group.position.set(0, 0, bx); group.rotation.x = .06; chamber.add(group);
+  group.add(box(4.45, .20, 1.37, 0, .135, 0, 0x1b1e24, .42, .7, .05));
+  const [a, b] = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = 2048; c.height = Math.round(BH * P); const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 2048, 2048); return x; });
+  const at = k => [(k.x + 4.5) * P, (k.y + 1.5) * P, k.w * P, k.h * P]; a.globalCompositeOperation = 'lighter'; a.textAlign = 'center'; a.textBaseline = 'middle';
+  BOARD.forEach((k, i) => { const [x, y, w, h] = at(k); b.fillStyle = `rgb(${i + 1},0,0)`; b.fillRect(Math.floor(x - w / 2), Math.floor(y - h / 2), Math.ceil(w) + 1, Math.ceil(h) + 1); a.fillStyle = 'rgb(255,0,0)'; a.fillRect(x - w / 2, y - h / 2, w, h); });
+  a.globalCompositeOperation = 'source-over';
+  const paint = () => { for (const k of BOARD) { const [x, y, w, h] = at(k), g = a.createLinearGradient(0, y - h / 2, 0, y + h / 2); g.addColorStop(0, 'rgb(20,70,0)'); g.addColorStop(.7, 'rgb(14,70,0)'); g.addColorStop(1, 'rgb(46,70,0)');
+    a.fillStyle = g; a.beginPath(); a.roundRect(x - w / 2 + 1.35 * P, y - h / 2 + 1.1 * P, w - 2.7 * P, h - 2.9 * P, 1.6 * P); a.fill(); if (k.n) { a.fillStyle = 'rgb(20,70,150)'; a.font = `700 ${k.n.length === 1 ? 34 : 19}px "927",Bahnschrift,"Arial Narrow",sans-serif`; a.fillText(k.n, x, y - .6 * P, w - 4 * P); } } };
+  paint(); const mask = new THREE.CanvasTexture(a.canvas), which = new THREE.CanvasTexture(b.canvas); mask.anisotropy = 8; which.minFilter = which.magFilter = THREE.NearestFilter; which.generateMipmaps = false;
+  document.fonts.load('700 48px "927"').catch(() => { }).then(() => { paint(); mask.needsUpdate = true; });
+  const caps = new THREE.Mesh(new THREE.PlaneGeometry(MM(BW), MM(BH)), new THREE.ShaderMaterial({ uniforms: { mask: { value: mask }, which: { value: which }, lamps: { value: boardTex }, sky: { value: skyLight } }, vertexShader: 'varying vec2 at;void main(){at=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec2 at;uniform sampler2D mask,which,lamps;uniform vec3 sky;void main(){vec4 m=texture2D(mask,at);float i=floor(texture2D(which,at).r*255.+.5)-1.;vec3 c=i<0.?vec3(0.):texture2D(lamps,vec2((i+.5)/${BOARD.length}.,.5)).rgb;
+     gl_FragColor=vec4(vec3(.008,.009,.011)*(1.+m.g)+c*m.r*1.5+(m.g*.05+m.b*.10)*(vec3(.25)+sky),1.);}` }));
+  caps.rotation.x = -Math.PI / 2; caps.position.set(0, .237, bz); group.add(caps);
+}
+const lampsIn = { ring: { value: ringLight }, sky: { value: skyLight } }, dirs = towards.map(([x, z]) => `vec2(${x.toFixed(4)},${z.toFixed(4)})`), sum = f => dirs.map((d, i) => `c+=ring[${i}]*${f(d)};`).join('');
+{ // walls and ceiling: every lamp washes its own piece of wall, the sky comes down from above
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(12.5, 12.5, 11, 96, 1, true), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: lampsIn, vertexShader: 'varying vec3 p;void main(){p=position+vec3(0.,5.5,0.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec3 p;uniform vec3 ring[${RING}],sky;void main(){vec2 d=normalize(p.xz);float up=exp(-pow((p.y-2.2)/2.9,2.));vec3 c=vec3(.0012,.0014,.002);${sum(q => `up*.27*pow(max(dot(d,${q}),0.),14.)`)}c+=sky*.17*smoothstep(1.5,10.,p.y);gl_FragColor=vec4(c,1.);}` }));
+  wall.position.y = 5.5; chamber.add(wall);
+  const top = new THREE.Mesh(new THREE.CircleGeometry(12.5, 64), new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: lampsIn, vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 p;uniform vec3 ring[${RING}],sky;void main(){gl_FragColor=vec4(sky*.42*exp(-dot(p,p)/70.),1.);}` }));
+  top.rotation.x = Math.PI / 2; top.position.y = 11; chamber.add(top);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(25, 25), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: lampsIn, vertexShader: 'varying vec2 p;void main(){p=vec2(position.x,-position.y);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec2 p;uniform vec3 ring[${RING}],sky;void main(){vec3 c=sky*.022;${sum(q => `.066*exp(-dot(p-7.5*${q},p-7.5*${q})/14.)`)}gl_FragColor=vec4(c*smoothstep(12.5,8.,length(p)),1.);}` }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = .003; chamber.add(floor);
+}
+const fromAbove = new THREE.HemisphereLight(0, 0, 1.6), fromAround = towards.map(([x, z]) => { const l = new THREE.DirectionalLight(0, .55); l.position.set(6 * x, 2.4, 6 * z); return l; }); chamber.add(fromAbove, ...fromAround);
+function roomLight(raw) {                                     // 108 keys, eight lamps, one ceiling
+  const n = BOARD.length; for (let i = 0; i < n; i++) for (let q = 0; q < 3; q++) boardPix[4 * i + q] = raw[3 * i + q]; boardTex.needsUpdate = true;
+  for (let i = 0; i < 3 * RING; i++) ringLight[i] = raw[3 * n + i] / 255; const s = 3 * (n + RING), soft = 1 - Math.exp(-pace / .06);     // an Aputure light gets there on its own, not in one step
+  skyLight.set(skyLight.x + (raw[s] / 255 - skyLight.x) * soft, skyLight.y + (raw[s + 1] / 255 - skyLight.y) * soft, skyLight.z + (raw[s + 2] / 255 - skyLight.z) * soft);
+  fromAbove.color.setRGB(skyLight.x, skyLight.y, skyLight.z); fromAround.forEach((l, i) => l.color.setRGB(ringLight[3 * i], ringLight[3 * i + 1], ringLight[3 * i + 2]));
 }
 
 // ---- two seats ---------------------------------------------------------------------------------------------
@@ -137,11 +171,13 @@ class Seats extends Pass {
 }
 const composer = new EffectComposer(gl, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })), bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .36, .50, .04);
 composer.addPass(new Seats()); composer.addPass(bloom); composer.addPass(new OutputPass());
+let wound = null;                                               // set by hand(): somebody else winds the clock
 function fit() {
-  const r = $('room').getBoundingClientRect(), dpr = Math.min(devicePixelRatio, 1.75), wide = r.width > r.height * 1.25;
+  const r = wound || $('room').getBoundingClientRect(), dpr = wound ? 1 : Math.min(devicePixelRatio, 1.75), wide = r.width > r.height * 1.25;
   const w = Math.max(Math.floor(r.width * dpr), 2), h = Math.max(Math.floor(r.height * dpr), 2);
   gl.setPixelRatio(1); gl.setSize(w, h, false); composer.setPixelRatio(1); composer.setSize(w, h);
   seats[0].box = sides === 2 ? null : sides === 1 ? [0, 0, 1, 1] : wide ? [0, 0, .5, 1] : [0, 0, 1, .5]; seats[1].box = sides === 1 ? null : sides === 2 ? [0, 0, 1, 1] : wide ? [.5, 0, .5, 1] : [0, .5, 1, .5];
+  $('seam').className = sides ? '' : wide ? 'beside' : 'below';
   seats.forEach((s, i) => { const l = $('seat' + i); l.hidden = !s.box; if (s.box) { l.style.left = `calc(${s.box[0] * 100}% + 14px)`; l.style.top = `calc(${(1 - s.box[1] - s.box[3]) * 100}% + 12px)`; s.cam.aspect = r.width * s.box[2] / (r.height * s.box[3]); s.cam.updateProjectionMatrix(); s.fit = Math.max(1, 1.44 / s.cam.aspect); } });
 }
 new ResizeObserver(fit).observe($('room'));
@@ -157,27 +193,29 @@ canvas.ondblclick = () => seats.forEach(s => { s.az = s.az0; s.el = s.el0; });
 canvas.addEventListener('wheel', e => { const q = seatAt(e); if (q) q[0].far = Math.min(Math.max(q[0].far * (1 + e.deltaY * .0007), 2.2), 11); e.preventDefault(); }, { passive: false });
 
 // ---- one frame of light ------------------------------------------------------------------------------------
-const lin = Float32Array.from({ length: 256 }, (_, i) => Math.pow(i / 255, 1.8)), led = Float32Array.from({ length: 256 }, (_, i) => .006 + 1.75 * Math.pow(i / 255, 1.6));
+// These are the bytes the laptop's own lamps get. Taken as: twice the number, twice the light. The lid runs at 80 percent, the program's own default.
+const lin = Float32Array.from({ length: 256 }, (_, i) => i / 255), led = Float32Array.from({ length: 256 }, (_, i) => .006 + 1.75 * i / 255 / .8);
 function light(raw) {
-  for (let i = 0; i < N; i++) { lampPix[4 * i] = raw[3 * i]; lampPix[4 * i + 1] = raw[3 * i + 1]; lampPix[4 * i + 2] = raw[3 * i + 2]; lampPix[4 * i + 3] = raw[3 * N + i]; } lampTex.needsUpdate = true;
-  const put = (mesh, list, gain) => { const a = mesh.instanceColor.array; list.forEach((k, j) => { const p = Math.max(raw[3 * N + k.i] / 255 * 4, 1) * gain; for (let q = 0; q < 3; q++) a[3 * j + q] = lin[raw[3 * k.i + q]] * p; }); mesh.instanceColor.needsUpdate = true; };
+  for (let i = 0; i < N; i++) { lampPix[4 * i] = raw[3 * i]; lampPix[4 * i + 1] = raw[3 * i + 1]; lampPix[4 * i + 2] = raw[3 * i + 2]; } lampTex.needsUpdate = true;
+  const put = (mesh, list, gain) => { const a = mesh.instanceColor.array; list.forEach((k, j) => { for (let q = 0; q < 3; q++) a[3 * j + q] = lin[raw[3 * k.i + q]] * gain; }); mesh.instanceColor.needsUpdate = true; };
   put(under, caps, .72);
-  bars.forEach((k, j) => { const p = Math.max(raw[3 * N + k.i] / 255 * 4, 1); for (let q = 0; q < 3; q++) barLight[3 * j + q] = lin[raw[3 * k.i + q]] * p; });
+  bars.forEach((k, j) => { for (let q = 0; q < 3; q++) barLight[3 * j + q] = lin[raw[3 * k.i + q]]; });
   const b = bandLight.array, spot = (i, o) => { for (let q = 0; q < 3; q++) { let v = 0; for (const [l, w] of share[i]) v += w * barLight[3 * l + q]; b[o + q] = v * 3.4; } };
   for (let i = 0; i < around; i++) { const n = (i + 1) % around, o = 18 * i; spot(i, o); spot(i, o + 3); spot(n, o + 6); for (let q = 0; q < 3; q++) { b[o + 9 + q] = b[o + 15 + q] = b[o + 6 + q]; b[o + 12 + q] = b[o + q]; } } bandLight.needsUpdate = true;
-  const g = LAY.logo[0], shine = 1.9 * Math.max(raw[3 * N + g] / 255 * 4, 1); badge.material.color.setRGB(.010 + shine * lin[raw[3 * g]], .011 + shine * lin[raw[3 * g + 1]], .013 + shine * lin[raw[3 * g + 2]]);
-  const a = LED.instanceColor.array; for (let i = 0; i < LEDS; i++) a[3 * i] = a[3 * i + 1] = a[3 * i + 2] = led[raw[4 * N + i]]; LED.instanceColor.needsUpdate = true;
+  const g = LAY.logo[0], shine = 1.9; badge.material.color.setRGB(.010 + shine * lin[raw[3 * g]], .011 + shine * lin[raw[3 * g + 1]], .013 + shine * lin[raw[3 * g + 2]]);
+  if (raw.length > 3 * N + LEDS) roomLight(raw.subarray(3 * N + LEDS));
+  const a = LED.instanceColor.array; for (let i = 0; i < LEDS; i++) a[3 * i] = a[3 * i + 1] = a[3 * i + 2] = led[raw[3 * N + i]]; LED.instanceColor.needsUpdate = true;
 }
 
 // ---- Python, in its own thread -----------------------------------------------------------------------------
 // From a file on disk only a data: address may start this kind of worker. On a website a blob: is better: the browser then keeps Python for the next visit.
 const code = $('worker').textContent, worker = new Worker(location.protocol === 'file:' ? 'data:text/javascript;charset=utf-8,' + encodeURIComponent(code) : URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' });
-let ready = false, open = false, waiting = false, last = 0, want = null, current = null, mouse = null, calmOnly = false, chunks = [], asked = 0, stats = { n: 0, cost: 0 }; const held = new Set(), pressed = [], films = {}, info = {};
+let pace = 1 / 60, shown = null, ready = false, open = false, waiting = false, last = 0, want = null, current = null, mouse = null, calmOnly = false, chunks = [], asked = 0, stats = { n: 0, cost: 0 }; const held = new Set(), pressed = [], films = {}, info = {};
 worker.onmessage = ({ data: m }) => {
   if (m.k === 'step') $('load').textContent = 'LOADING ' + m.text.toUpperCase();
   else if (m.k === 'ready') { ready = true; $('load').textContent = 'READY'; $('go').disabled = $('calm').disabled = false; }
-  else if (m.k === 'film') films[m.name](); else if (m.k === 'error') { waiting = false; $('load').textContent = 'TROUBLE'; $('load').className = 'bad'; $('says').textContent = m.text.split('\n').filter(Boolean).pop(); window.TROUBLE = m.text; }
-  else if (m.k === 'frame') { waiting = false; light(m.raw); stats.n++; stats.cost += m.cost; for (const h of m.hits || []) strike(h); if (m.says !== undefined && m.says !== info.says) { info.says = m.says; const s = LAY.scenes.find(s => s.id === current); $('says').textContent = (s && s.live ? 'SAMPLE DATA: ' : '') + m.says; screenSays(s.name, s.tag, m.says); } }
+  else if (m.k === 'film') films[m.name](); else if (m.k === 'error') { waiting = false; const l = $('load'); if (l) { l.textContent = 'TROUBLE'; l.className = 'bad'; } $('says').textContent = m.text.split('\n').filter(Boolean).pop(); window.TROUBLE = m.text; if (shown) { shown(new Uint8Array(3 * N + LEDS)); shown = null; } }
+  else if (m.k === 'frame') { waiting = false; light(m.raw); if (shown) { shown(m.raw); shown = null; } stats.n++; stats.cost += m.cost; if (!wound) for (const h of m.hits || []) strike(h); if (m.says !== undefined && m.says !== info.says) { info.says = m.says; const s = LAY.scenes.find(s => s.id === current); $('says').textContent = (s && s.live ? 'SAMPLE DATA: ' : '') + m.says; } }
 };
 const pack = un(window.ENGINE).buffer; worker.postMessage({ k: 'boot', zip: pack }, [pack]);
 window.FILM = (name, b) => { const d = un(b).buffer; worker.postMessage({ k: 'film', name, data: d }, [d]); };
@@ -185,28 +223,39 @@ const film = name => films[name] === undefined ? new Promise((ok, no) => { films
   if (location.protocol !== 'file:') { fetch(`films/${name}.npz`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(d => worker.postMessage({ k: 'film', name, data: d }, [d])).catch(() => { delete films[name]; no(); }); return; }
   const s = document.createElement('script'); s.src = `films/${name}.js`; s.onerror = () => { delete films[name]; no(); }; document.head.append(s); }) : Promise.resolve();
 async function play(id) {
-  const s = LAY.scenes.find(s => s.id === id); if (!s) return; current = id; info.says = null; $('name').textContent = s.name; $('tag').textContent = s.tag; $('says').textContent = ''; screenSays(s.name, s.tag, ''); history.replaceState(null, '', '#' + id);
+  const s = LAY.scenes.find(s => s.id === id); if (!s) return; current = id; info.says = null; $('name').textContent = s.name; $('tag').textContent = s.tag; $('says').textContent = ''; history.replaceState(null, '', '#' + id);
   document.querySelectorAll('.show').forEach(b => { const on = b.dataset.id === id; b.setAttribute('aria-pressed', on); if (on) b.scrollIntoView({ block: 'nearest' }); });
   if (s.film) { $('says').textContent = 'Fetching the film...'; try { await film(s.film); if (s.level) await film(s.film + '_level'); } catch (_) { $('says').textContent = 'This film is not here.'; return; } $('says').textContent = ''; }
-  if (current === id) want = id; touring = performance.now();
+  if (current === id) want = { ...want, scene: id }; touring = performance.now();
 }
 
 // ---- the opening: a recording, so there is light before Python has arrived ------------------------------------
-let reel = null; (async () => { const o = window.OPENING, d = new Uint8Array(await new Response(new Blob([un(o.data)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()), w = 4 * N + LEDS; for (let i = w; i < d.length; i++) d[i] += d[i - w]; reel = { d, w, n: d.length / w, fps: o.fps }; })();
-screenSays('HALF HOUR', 'doors still closed', '');
+let reel = null; (async () => { const o = window.OPENING, d = new Uint8Array(await new Response(new Blob([un(o.data)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()), w = 3 * N + LEDS; for (let i = w; i < d.length; i++) d[i] += d[i - w]; reel = { d, w, n: d.length / w, fps: o.fps }; })();
 
-let touring = 0; const list = () => LAY.scenes.filter(s => !calmOnly || s.calm);
+let touring = 0, stepBack = 0, drawn = 0; const list = () => LAY.scenes.filter(s => !calmOnly || s.calm);
 function draw(now) {
-  requestAnimationFrame(draw);
+  requestAnimationFrame(draw); if (wound) return;
   const dt = Math.min((now - last) / 1000, .1);
   if (open && ready && !waiting) {
-    last = now; waiting = true; const ask = now - asked > 120; if (ask) asked = now;
-    worker.postMessage({ k: 'frame', dt, hits: [...pressed.splice(0), ...taps.splice(0)], held: [...held], x: mouse ? mouse[0] : -1, y: mouse ? mouse[1] : -1, sound: chunks.splice(0), set: want ? { scene: want } : null, ask }); want = null;
+    last = now; pace = dt; waiting = true; const ask = now - asked > 120; if (ask) asked = now;
+    worker.postMessage({ k: 'frame', dt, hits: [...pressed.splice(0), ...taps.splice(0)], held: [...held], x: mouse ? mouse[0] : -1, y: mouse ? mouse[1] : -1, sound: chunks.splice(0), set: want, ask }); want = null;
   } else if (!open && reel) { const f = Math.floor(now / 1000 * reel.fps) % reel.n; light(reel.d.subarray(f * reel.w, (f + 1) * reel.w)); }
   if ($('tour').getAttribute('aria-pressed') === 'true' && now - touring > 32000) { const all = list().filter(s => !s.game); play(all[Math.floor(Math.random() * all.length)].id); }
-  seats.forEach((s, i) => { if (!s.box) return; const az = s.az + .07 * Math.sin(now / 7300 + i * 2), el = s.el + .02 * Math.sin(now / 5100 + i), d = s.far * s.fit; s.cam.position.set(s.at.x + d * Math.sin(az) * Math.cos(el), s.at.y + d * Math.sin(el), s.at.z + d * Math.cos(az) * Math.cos(el)); s.cam.lookAt(s.at); });
-  composer.render();
+  look(now); composer.render();
 }
+function look(now) {
+  const wide = chamber.visible ? 1 : 0; if (Math.abs(wide - stepBack) > .001) stepBack += (wide - stepBack) * Math.min(Math.max(now - drawn, 0) / 260, 1); drawn = now;
+  seats[0].at.z = -.30 + .95 * stepBack; seats[1].at.y = 1.30 + .35 * stepBack;
+  seats.forEach((s, i) => { if (!s.box) return; const az = s.az + .07 * Math.sin(now / 7300 + i * 2), el = s.el + .02 * Math.sin(now / 5100 + i), d = s.far * s.fit * (1 + [.30, .22][i] * stepBack); s.cam.position.set(s.at.x + d * Math.sin(az) * Math.cos(el), s.at.y + d * Math.sin(el), s.at.z + d * Math.cos(az) * Math.cos(el)); s.cam.lookAt(s.at); });
+}
+// For web/shots.py, which takes the pictures in docs/: every picture is asked for, one after the other, so none is missed however long it takes.
+const hand = {
+  start(width, height, seat = 0) { Object.assign(this, { width, height }); wound = { width, height }; sides = seat; fit(); this.t = 0; },
+  settle(dt) { this.t += dt; look(this.t * 1000); },            // lets the camera get where it is going
+  async step(dt, more) { this.t += dt; pace = dt; return new Promise(ok => { shown = ok; worker.postMessage({ k: 'frame', dt, hits: more?.hits || [], held: more?.held || [], x: more?.x ?? -1, y: more?.y ?? -1, sound: more?.sound || [], set: want, ask: true }); want = null; }); },
+  draw(on) { look(this.t * 1000); composer.render(); on.drawImage(canvas, 0, 0); },
+  end() { wound = null; waiting = false; fit(); }
+};
 
 // ---- hands ----------------------------------------------------------------------------------------------------
 const HID = { Enter: 40, Escape: 41, Backspace: 42, Tab: 43, Space: 44, Minus: 45, Equal: 46, BracketLeft: 47, BracketRight: 48, Backslash: 49, Semicolon: 51, Quote: 52, Backquote: 53, Comma: 54, Period: 55, Slash: 56, CapsLock: 57, PrintScreen: 70, Pause: 72, Home: 74, Delete: 76, ArrowRight: 79, ArrowLeft: 80, ArrowDown: 81, ArrowUp: 82, NumLock: 83, NumpadDivide: 84, NumpadMultiply: 85, NumpadSubtract: 86, NumpadAdd: 87, NumpadEnter: 88, Numpad0: 98, NumpadDecimal: 99, ControlLeft: 224, ShiftLeft: 225, AltLeft: 226, MetaLeft: 227, ControlRight: 228, ShiftRight: 229, AltRight: 230 };
@@ -257,7 +306,9 @@ function start(calm = false) {
 $('go').onclick = () => start(); $('calm').onclick = () => start(true);
 const move = by => { if (!open) return; const all = list(), i = all.findIndex(s => s.id === current); play(all[(i + by + all.length) % all.length].id); }; $('next').onclick = () => move(1); $('prev').onclick = () => move(-1);
 $('tour').onclick = () => { const on = $('tour').getAttribute('aria-pressed') !== 'true'; $('tour').setAttribute('aria-pressed', on); touring = on ? -1e9 : performance.now(); };
+$('around').onclick = () => { const on = !chamber.visible; $('around').setAttribute('aria-pressed', on); chamber.visible = on; $('roomsays').hidden = !on; want = { ...want, around: on }; };
+$('words').onclick = () => { const on = $('words').getAttribute('aria-pressed') !== 'true'; $('words').setAttribute('aria-pressed', on); want = { ...want, letters: on ? 'all' : 'need' }; };
 $('sides').onclick = () => { sides = (sides + 1) % 3; $('sides').textContent = ['BOTH SIDES', 'YOUR SEAT', 'THE LID'][sides]; fit(); };
-coldbricksThemes($('theme'), () => { const s = LAY.scenes.find(s => s.id === current); screenSays(s ? s.name : 'HALF HOUR', s ? s.tag : 'doors still closed', info.says || ''); });
-window.TEST = { stats, seats, play, start, light, scene, state: () => ({ ready, open, current, says: info.says, films: Object.keys(films) }) };
+coldbricksThemes($('theme'));
+window.TEST = { stats, seats, play, start, light, scene, hand, state: () => ({ ready, open, current, says: info.says, films: Object.keys(films) }) };
 fit(); requestAnimationFrame(draw);

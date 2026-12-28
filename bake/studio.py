@@ -13,7 +13,7 @@ import torch.nn.functional as F
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-import geometry as g
+from lights import geometry as g
 
 if not torch.cuda.is_available():
     raise SystemExit("The studio needs the GPU: torch with CUDA 12 on the system Python.")

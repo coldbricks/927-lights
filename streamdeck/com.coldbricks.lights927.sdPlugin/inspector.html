@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>927 Lights</title><style>
+body{margin:0;padding:12px 10px;background:#2d2d2d;color:#d8d8d8;font:12px/1.5 "Segoe UI",sans-serif}
+label{display:grid;grid-template-columns:86px 1fr;align-items:center;gap:8px;margin:0 0 8px}
+select{width:100%;font:inherit;color:#fff;background:#3d3d3d;border:0;border-radius:3px;padding:6px}
+p{margin:6px 0 0 94px;color:#a8a8a8}
+</style></head><body><label id="row"><span id="what"></span><select id="pick"></select></label><p id="hint"></p><script>
+const KINDS={
+  switch:['Switch','what','on',[['on','Lights on / off'],['next','Next show'],['tour','Tour'],['level','Level horizon'],['rings','Key rings'],['keychron','Keychron'],['govee','Govee'],['sky','Sky (Aputure, amaran)'],['litra','Litra Glow']],''],
+  dial:['Dial','what','show',[['show','Show'],['bright','Brightness of the keys'],['lid','Brightness of the lid'],['speed','Speed'],['hue','Hue'],['sat','Color'],['room','Lights around you'],['ceiling','Lights at the ceiling'],['face','Light on your face']],'Push it to go back to normal. On SHOW, a push plays a surprise and a touch plays the next one.'],
+  deck:['Opens','go','picture',[['picture','The picture, on every key'],['controls','The controls'],['back','Back to your own page']],'For the Stream Deck + XL. On the picture page, press a key for a ring, and hold it to come back.'],
+  picture:['Picture','part','keys',[['keys','Colors of the keyboard'],['lid','The lid']],'Put it on as many keys as you like. The lid fits nine keys in two rows dot for dot.']};
+let sock,me,set={},kind;
+function connectElgatoStreamDeckSocket(port,uuid,event,info,action){
+  const a=JSON.parse(action);me=uuid;set=a.payload.settings||{};kind=a.action.split('.').pop();
+  sock=new WebSocket('ws://127.0.0.1:'+port);sock.onopen=()=>{sock.send(JSON.stringify({event,uuid}));KINDS[kind]?fill(...KINDS[kind]):sock.send(JSON.stringify({event:'sendToPlugin',action:a.action,context:me,payload:{}}))};
+  sock.onmessage=e=>{const m=JSON.parse(e.data);if(m.event==='didReceiveSettings')set=m.payload.settings||{};if(m.event==='sendToPropertyInspector'&&kind==='show')shows(m.payload.shows)}}
+const save=()=>sock.send(JSON.stringify({event:'setSettings',context:me,payload:set}));
+function fill(name,key,first,items,hint){const p=document.getElementById('pick');document.getElementById('what').textContent=name;document.getElementById('hint').textContent=hint;p.replaceChildren(...items.map(([v,t])=>new Option(t,v)));p.value=set[key]??first;p.onchange=()=>{set={...set,[key]:p.value};save()}}
+function shows(list){const p=document.getElementById('pick');document.getElementById('what').textContent='Show';document.getElementById('hint').textContent=list.length?'A star key plays the show you starred in the panel, in that order.':'Turn the lights on to see the list.';
+  p.replaceChildren(new Option('Choose a show',''));const star=document.createElement('optgroup');star.label='YOUR STARS';for(let n=1;n<10;n++)star.append(new Option('Star '+n,'*'+n));p.append(star);
+  let g;for(const s of list){if(g?.label!==s.group){g=document.createElement('optgroup');g.label=s.group;p.append(g)}g.append(new Option(s.name,s.id))}
+  p.value=set.star?'*'+set.star:set.show||'';p.onchange=()=>{set=p.value[0]==='*'?{star:+p.value.slice(1)}:{show:p.value};save()}}
+</script></body></html>

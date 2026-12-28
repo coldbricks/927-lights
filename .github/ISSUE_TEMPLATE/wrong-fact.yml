@@ -1,0 +1,12 @@
+name: Something is wrong
+description: A number, a color, a timing or a name that does not match the real thing
+labels: [accuracy]
+body:
+  - type: input
+    attributes: {label: Which show?, placeholder: CAT III}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: What does it say or do, and what is right?}
+    validations: {required: true}
+  - type: input
+    attributes: {label: Where do you know it from?, description: A manual, a standard, a paper, or your own work. All of them count.}

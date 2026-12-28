@@ -26,16 +26,20 @@ def stand_in(name, **have):
 
 
 stand_in("aiohttp", web=Anything(), WSMsgType=Anything())
-stand_in("devices", Keyboard=Anything, Lid=Anything)
+stand_in("lights.outputs", laptop=Anything())
+stand_in("lights.outputs.laptop", ours=lambda: True, Keyboard=Anything, Lid=Anything, Nobody=Anything)
+stand_in("lights.rig", KINDS={}, Rig=Anything, hand_back=Anything())          # no lights around the laptop in here
 import numpy as np  # noqa: E402
-import engine  # noqa: E402
-import geometry as g  # noqa: E402
-from inputs import Analyzer  # noqa: E402
-from scenes import GROUPS, SCENES  # noqa: E402
-from sheet import demo_feeds, demo_tick  # noqa: E402
+from lights import engine  # noqa: E402
+from lights import geometry as g  # noqa: E402
+from lights.inputs import Analyzer  # noqa: E402
+from lights.pace import Pretend  # noqa: E402
+from lights import room  # noqa: E402
+from lights.shows import GROUPS, SCENES  # noqa: E402
+from lights.sheet import demo_feeds, demo_tick  # noqa: E402
 
 # Slow, but in some part of the picture they can flash more than once a second (measured over whole loops), so they are not on the calm list. test_web.py looks again.
-LIVELY = {"above", "amradio", "backlightsback", "blackout77", "bowlingalley", "brainwaves", "champagneroom", "channels", "cruise", "dabaui", "diamond", "emg", "fmradio", "ghostlight", "glowglow", "graveyardcab", "harmony", "hostoutage", "laundromat", "mathtest", "modulation", "motelpool", "neon", "orbit", "prism", "redeye", "rollerparty", "slit", "snowday", "stubbedtoe", "ticket847", "uvb76", "y2k"}
+LIVELY = {"above", "amradio", "backlightsback", "blackout77", "bowlingalley", "brainwaves", "champagneroom", "channels", "cruise", "dabaui", "diamond", "eightdifficult", "emg", "fmradio", "ghostlight", "glowglow", "graveyardcab", "harmony", "hostoutage", "laundromat", "mathtest", "modulation", "motelpool", "neon", "orbit", "prism", "redeye", "rollerparty", "slit", "snowday", "stubbedtoe", "ticket847", "uvb76", "y2k"}
 LEFT_OUT = set(json.loads((Path(__file__).parent / "left_out.json").read_text()))
 for group in GROUPS.values():
     for name in LEFT_OUT & set(group):
@@ -70,10 +74,33 @@ class Hands:
         return new
 
 
-hands, spot = Hands(), [None]
+hands, spot, lamps = Hands(), [None], Pretend()
 engine.pointer = lambda: spot[0]
 E = engine.Engine(Path("/tmp/state.json"), hands, types.SimpleNamespace(an=Analyzer(), wanted=threading.Event(), error=""), demo_feeds())
 E.change(dict(rings=True, stay=45.0, airport="JFK", level=True))        # level: a picture with a real up and down stands upright on the slanted banner, everything else runs along it
+
+
+class Around:
+    """The room of the page. It is made up, but what it shows comes out of the code that drives real lights: a second keyboard, eight lamps around the desk, and the ceiling."""
+    AT = 24, 66, 108, 152, 208, 252, 294, 336               # degrees around the laptop, 0 is straight ahead
+    PACE = .02, .05, .20                                    # seconds between two pictures: a Keychron on USB, Govee lights over the network, Aputure lights over Bluetooth
+
+    def __init__(self):
+        self.room, self.board, self.due = room.Room(), room.OneLevel(len(room.BOARD)), [0.0] * 3
+        self.room.place(self.AT)
+        self.now = [np.zeros((n, 3)) for n in (len(room.BOARD), len(self.AT), 1)]
+
+    def step(self, light, real):
+        ring, sky, _ = self.room.step(light, real)
+        lit, hs, level = self.board(room.TO_BOARD @ np.minimum(light, 1), real)
+        for k, new in enumerate((room.from_hs(hs, level) * lit[:, None], ring, sky[None])):
+            self.due[k] -= real
+            if self.due[k] <= 0:
+                self.now[k], self.due[k] = new.copy(), max(self.due[k] + self.PACE[k], 0)
+        return b"".join(np.rint(255 * np.clip(a, 0, 1)).astype(np.uint8).tobytes() for a in self.now)
+
+
+around = [None]
 
 
 def film(name):
@@ -90,13 +117,18 @@ def layout():
             k["h"] = 10.0 if k["y"] < 70 else 11.2          # the two top rows are flatter than the panel draws them
         if k["u"] == 0xE0:
             k["w"] = 22.5
+    more = g._NAMES | {0x47: "SCR", 0x49: "INS", 0x4B: "PGUP", 0x4D: "END", 0x4E: "PGDN"}
+    lay |= dict(board=[dict(x=round(x, 1), y=round(y, 1), w=round(19.05 * w, 1), h=round(19.05 * h, 1), n=more.get(int(k), "")) for x, y, w, h, k in room.BOARD], around=Around.AT)
     return json.dumps(lay | dict(scenes=[
         dict(id=k, name=s.name, tag=s.tag, accent=[round(float(x) * 255) for x in s.accent], game=s.game, keys=s.keys, music=s.audio or s.hears, film=film(k), level=s.can_level, live=bool(s.needs), calm=bool(s.gentle or film(k)) and k not in LIVELY, group=words(h))
         for h, group in GROUPS.items() for k, s in group.items()]))
 
 
 def tell(change):
-    E.change(json.loads(change))
+    change = json.loads(change)
+    if "around" in change:
+        around[0] = Around() if change.pop("around") else None
+    E.change(change)
 
 
 def hear(sound):
@@ -104,14 +136,15 @@ def hear(sound):
 
 
 def frame(dt, new, held, x, y):
-    """One frame: 351 bytes of key colors, 117 of extra punch, 810 of lid. All before the lamps' own curve."""
+    """One frame: the 351 and 810 bytes the laptop's lamps would hold right now. The same bytes, at the pace its USB allows. With the room on, 351 more: 108 keys, eight lamps, one ceiling."""
     hands.new += list(new)
     hands.held = set(held)
     spot[0] = (x, y) if x >= 0 else None
     demo_tick(E.feeds, E.t)
-    out, lid = E.render(min(dt, .1))
-    punch = np.broadcast_to(np.asarray(E.scene.punch, float).reshape(-1, 1) if np.ndim(E.scene.punch) else E.scene.punch, (g.N, 1))
-    return np.rint(255 * np.concatenate([out.ravel(), np.clip(punch.ravel() / 4, 0, 1), lid])).astype(np.uint8).tobytes()
+    real = min(dt, .1)
+    out, lid = E.render(real)
+    keys, lid = lamps.step(*E.bytes(out, lid), real)
+    return keys.tobytes() + lid.tobytes() + (around[0].step(np.minimum(out ** engine.GAMMA_KEYS * E.scene.punch, 1), real) if around[0] else b"")
 
 
 def struck():
