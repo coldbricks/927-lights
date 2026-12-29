@@ -295,7 +295,7 @@ def test_govee_puts_back_even_when_messages_get_lost(house):
 
 
 def test_govee_light_that_was_off_goes_off_without_a_flash(house):
-    a = house("127.0.0.23", on=0); a.state["brightness"] = 100; o = govee.Govee(); o.frame = {"AA:127.0.0.23": (1, 2, 3, 30)}; o.start(); assert until(lambda: a.state["onOff"] == 1 and a.state["brightness"] == 30)
+    a = house("127.0.0.23", on=0); a.state["brightness"] = 100; o = govee.Govee(); o.frame = {"AA:127.0.0.23": (1, 2, 3, 30)}; o.start(); assert until(lambda: a.state["onOff"] == 1 and a.state["brightness"] == 30 and a.state["color"] == dict(r=1, g=2, b=3))
     a.hasty, n = True, len(a.log); o.stop(); assert a.state["onOff"] == 0 and {c for c, _, _ in a.log[n:]} == {"turn"} and not outputs.waiting()
 
 
