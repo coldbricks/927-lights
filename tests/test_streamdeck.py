@@ -101,3 +101,9 @@ def test_the_pages_fit_the_plugin_and_the_deck(tmp_path):
 @node
 @pytest.mark.parametrize("name", ["plugin.js", "picture.js", "socket.js"])
 def test_the_code_can_be_read(name): assert subprocess.run(["node", "--check", str(PLUGIN / name)], capture_output=True).returncode == 0
+
+
+def test_every_picture_the_plugin_names_is_there():
+    """Without one, the Stream Deck app shows an empty square, and says nothing."""
+    home = Path(__file__).parents[1] / "streamdeck" / "com.coldbricks.lights927.sdPlugin"; named = re.findall(r'"(?:Icon|Image|CategoryIcon)": *"([^"]+)"', (home / "manifest.json").read_text(encoding="utf8")); assert len(named) > 6
+    assert not [n for n in named if not any((home / (n + end)).exists() for end in (".svg", ".png"))]
