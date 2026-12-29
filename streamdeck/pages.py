@@ -29,7 +29,7 @@ def profile():
 
     def key(page, at, action, **settings):
         look = dict(FontFamily="", FontSize=10, FontStyle="Bold", FontUnderline=False, OutlineThickness=2, ShowTitle=True, Title="", TitleAlignment="middle", TitleColor="#ffffff")
-        return at, dict(ActionID=id(f"{page}/{action}/{at}"), LinkedTitle=True, Name=action.capitalize(), Plugin=dict(Name="927 Lights", UUID=NAME, Version="1.1.0.0"),
+        return at, dict(ActionID=id(f"{page}/{action}/{at}"), LinkedTitle=True, Name=action.capitalize(), Plugin=dict(Name="927 Lights", UUID=NAME, Version="1.1.1.0"),
                         Resources=None, Settings=settings, State=0, States=[look], UUID=f"{NAME}.{action}")
     root, blank = f"Profiles/{id('profile').upper()}.sdProfile", id("blank")
     files = {"package.json": dict(AppVersion="7.0.0.0", DeviceModel="20GBX9901", DeviceSettings=None, FormatVersion=1, OSType="Windows", OSVersion="10.0.19045", RequiredPlugins=[NAME]),

@@ -9,7 +9,7 @@ How fast is measured on the real thing, not promised. Where nobody has tried it 
 | **Govee lights** | lamps around you: the light bar, only bigger | Govee's LAN interface. No account, no cloud, no key | 20 | H6006, H6046, H6076, H61E5, H61E6 |
 | **Aputure and amaran** | the ceiling is the sky over the picture | the WebSocket of the amaran Desktop app, on your own PC | 5 | two STORM 400x |
 | **Logitech Litra Glow** | the light on your face, as warm and as bright as the show | USB, HID++ | 10 | Litra Glow |
-| **Stream Deck** | the whole deck is one picture, and six dials run the show | a plugin for Elgato's app | 60, against a stand-in for the app | not on a real one yet |
+| **Stream Deck** | the whole deck is one picture, and six dials run the show | a plugin for Elgato's app | 57 to 59 | Stream Deck + XL |
 | **DMX** | the show as four universes for stage lights, DMX nodes and WLED, and a lighting desk may run it: [docs/dmx.md](dmx.md) | sACN (E1.31) on your own network | 44 | another sACN program, both ways. No real light yet |
 | **Yours** | everything above goes through one small class, and the running show is there for any program | [Python](#add-a-light) or [HTTP and WebSocket](api.md) | 100 | |
 
@@ -75,12 +75,14 @@ Get `927-lights.streamDeckPlugin` from the [latest release](https://github.com/c
 ![The whole Stream Deck + XL as one picture](streamdeck.webp)
 
 - **Whole deck** turns a Stream Deck + XL into one picture: all 36 keys, the strip, and what would be behind the gaps. There is not a word on it. Press a key and a ring runs out from there. Hold it, and your own page is back. A dial says what it does while you turn it. The same key can open a second page instead, with the lid on two rows, six shows, two presets, BEDTIME and the switches. The app installs both pages when you press it for the first time, and asks first.
-- **Picture**: a key as a window into the show, for your own pages. Put it on many keys and they become one picture, the lid or the keyboard.
-- **Show**, **Preset**, **Switch** and **Dial** run everything the panel runs. A preset key can be BEDTIME: it counts down on the key, and a second press means "not yet". A dial can be the master: turn it for the brightness of everything, the deck included, and push it for a blackout. What a key says is what the light really does: on its way is cyan, on is green, trouble is amber.
+- **Picture**: a key as a window into the show, for your own pages. Put it on many keys and they become one picture, the lid or the keyboard. Keys and dials of other plugins can sit in between: every piece still shows its own part.
+- **Show**, **Preset**, **Switch** and **Dial** run everything the panel runs. A preset key can be BEDTIME: it counts down on the key, and a second press means "not yet". A dial can be the master: turn it for the brightness of everything, the deck included, and push it for a blackout. (The deck dims more gently than the lamps. A lamp at two percent still shines, a small screen is just black.) What a key says is what the light really does: on its way is cyan, on is green, trouble is amber.
 
 **Trouble?** Put an empty file called `log.txt` into `%APPDATA%\Elgato\StreamDeck\Plugins\com.coldbricks.lights927.sdPlugin`. The plugin then writes down how fast it is and what goes wrong.
 
-**No Stream Deck?** `python streamdeck/pretend.py` plays Elgato's side, measures the plugin and films what a deck would show. It counts 60 pictures of the whole deck a second. What the real app and the real deck make of that is not measured yet.
+**How fast?** On a + XL, with its window open, Elgato's app draws about a thousand keys a second at most, whatever kind of picture it gets. That is one processor core at its limit, not the cable. All 36 keys and the strip, 60 times a second, would be 2,500. So a picture only holds the keys where something moves, the ones that move most first, and nothing an eye could not see. That makes 57 to 59 pictures a second with 700 to 850 keys in them, and leaves the app a quarter of its core for everything else. The first version waited for the app after every picture, and got 31.
+
+**No Stream Deck?** `python streamdeck/pretend.py` plays Elgato's side, measures the plugin and films what a deck would show.
 
 ## Add a light
 

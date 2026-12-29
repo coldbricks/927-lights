@@ -20,7 +20,7 @@ You do not need the laptop. The page runs the real program on a 3D model, and th
 | **Govee lights** | lamps around you: the light bar of the laptop, only bigger | your own network. No cloud, no account, no key |
 | **Aputure and amaran** | the ceiling becomes the sky over the picture | the amaran Desktop app on your PC |
 | **Logitech Litra Glow** | the light on your face, as warm and as bright as the show | USB |
-| **Stream Deck** (new, not tried on a real one yet) | every key and the strip become one living picture, and a second page runs everything | a plugin for Elgato's app |
+| **Stream Deck** | every key and the strip become one living picture, and a second page runs everything | a plugin for Elgato's app |
 | **Anything with DMX** (new, tried against another program, not on a real light yet) | the show as four DMX universes, 44 times a second, for stage lights, nodes and WLED. And a lighting desk can run the show | [sACN (E1.31)](docs/dmx.md) on your own network |
 | **Anything else** | the running show, 100 pictures a second, for your own program | [HTTP and WebSocket](docs/api.md), or [a small Python class](docs/hardware.md#add-a-light) |
 
@@ -28,7 +28,7 @@ All of it is off until you switch it on. Switch a lamp off again, or end the sho
 
 ![The whole Stream Deck + XL as one picture: AURORA, KOI POND, INFERNO, CHRISTMAS EVE](docs/streamdeck.webp)
 
-*What the plugin draws on a Stream Deck + XL, 60 times a second. No icons, no words: press a key and a ring runs through the picture, hold it and your own page is back.*
+*What the plugin draws on a Stream Deck + XL, close to 60 times a second on a real one. No icons, no words: press a key and a ring runs through the picture, hold it and your own page is back.*
 
 ## With presets and a desk
 

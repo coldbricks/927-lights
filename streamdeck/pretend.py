@@ -28,11 +28,11 @@ def font(size):
 
 
 class Deck:
-    """Elgato's side of the conversation, with one of the two pages on the deck."""
+    """Elgato's side of the conversation, with one of the two pages on the deck. A dial that is None belongs to somebody else."""
 
-    def __init__(self, page="picture", port=PORT):
+    def __init__(self, page="picture", port=PORT, dials=DIALS):
         keys, special = PAGES[page]
-        self.places = {f"{c},{r}": (c, r, *what) for (c, r), what in keys.items()} | {f"dial {c}": (c, 0, "dial", dict(what=w) | special) for c, w in enumerate(DIALS)}
+        self.places = {f"{c},{r}": (c, r, *what) for (c, r), what in keys.items()} | {f"dial {c}": (c, 0, "dial", dict(what=w) | special) for c, w in enumerate(dials) if w}
         self.port, self.picture, self.title, self.strip, self.heard = str(port), {}, {}, {}, []
         self.count = dict(deck=0, keys=0, bytes=0)
 
@@ -73,6 +73,8 @@ class Deck:
                 self.picture[at] = what["image"]
                 self.count["keys"] += 1
             elif event == "setFeedback":
+                if isinstance(what.get("value"), dict):                 # words with a size of their own
+                    what |= dict(value=what["value"]["value"], size=what["value"]["font"]["size"])
                 self.strip[at] = self.strip.get(at, {}) | what
             elif event == "setTitle":
                 self.title[at] = what["title"]
@@ -105,7 +107,7 @@ class Deck:
             if "picture" in f:
                 im.paste(load(f["picture"]), (x, y))
             d.text((x + 10, y + 8), f.get("name", ""), font=font(14), fill="#e6edee")
-            d.text((x + 10, y + 32), str(f.get("value", ""))[:16], font=font(23), fill="white")
+            d.text((x + 10, y + 50), str(f.get("value", "")), font=font(f.get("size", 24) - 1), fill="white", anchor="lm")
             if small.get("enabled", True):
                 d.rectangle([x + 10, y + 78, x + 190, y + 88], fill="#25323b")
                 d.rectangle([x + 10, y + 78, x + 10 + 1.8 * small.get("value", 0), y + 88], fill="#F6B634")

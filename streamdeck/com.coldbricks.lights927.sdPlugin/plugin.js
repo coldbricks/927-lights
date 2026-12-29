@@ -2,7 +2,7 @@
 // 927 Lights on a Stream Deck. Every key and every dial is a piece of one living picture: the show that runs on the laptop right now.
 // It talks to two programs on this PC: the Stream Deck app, and the 927 Lights engine on port 8835 (see docs/api.md). No packages, no network.
 const { performance } = require('perf_hooks'), http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
-const Socket = require('./socket'), { url, Field, Lid, box } = require('./picture');
+const Socket = require('./socket'), { url, Field, Lid, box, footlight } = require('./picture');
 
 const arg = n => { const i = process.argv.indexOf(n); return i < 0 ? '' : process.argv[i + 1] };
 const APP = +arg('-port'), ME = arg('-pluginUUID'), HELLO = arg('-registerEvent'), INFO = JSON.parse(arg('-info') || '{}'), PORT = +(process.env.LIGHTS_PORT || 8835);
@@ -14,7 +14,7 @@ const LOG = process.env.LIGHTS_LOG || path.join(__dirname, 'log.txt'), log = t =
 process.on('uncaughtException', e => log('ERROR ' + e.stack));
 
 // ---- the engine --------------------------------------------------------------------------------------------------------------
-let engine = null, status = null, plan = null, target = new Float32Array(3 * LAMPS + LIDS), light = new Float32Array(3 * LAMPS + LIDS), fresh = false;
+let engine = null, status = null, plan = null, power = 1, target = new Float32Array(3 * LAMPS + LIDS), light = new Float32Array(3 * LAMPS + LIDS), fresh = false;
 const state = () => status?.state || {}, room = id => id === 'desk' ? status?.desk : status?.room?.find(k => k.id === id);
 const get = (p, done) => http.get({ host: '127.0.0.1', port: PORT, path: p, timeout: 3000 }, r => { let t = ''; r.on('data', d => t += d); r.on('end', () => { try { done(JSON.parse(t)) } catch {} }) }).on('error', () => {});
 function post(p, what, failed) {
@@ -25,7 +25,7 @@ function link() {
   engine = new Socket(PORT, '/ws?every=1', {
     open: () => get('/layout', l => { plan = l; for (const s of slots.values()) shape(s); titles() }),
     text: t => { status = JSON.parse(t); titles() },
-    data: b => { for (let i = 0; i < light.length; i++) target[i] = b[i]; fresh = true; draw() },
+    data: b => { for (let i = 0; i < light.length; i++) target[i] = b[i]; power = b[b.length - 1] / 255; fresh = true; draw() },              // the last byte: what the master lets through, bedtime and blackout included
     close: () => { engine = null; status = null; target.fill(0); fresh = true; titles(); setTimeout(link, 1500) } });
 }
 const change = (what, s) => { if (status) Object.assign(status.state, what); titles(); post('/set', what, () => say(s, 'showAlert')) };
@@ -113,6 +113,8 @@ function speak(s) { if (!s.set.quiet) return; if (quiet(s)) s.old = null; s.loud
 // ---- words ------------------------------------------------------------------------------------------------------------------------------
 /** A name on a key: at most three lines. */
 function wrap(name, most = 9) { const out = ['']; for (const w of name.split(' ')) { const last = out[out.length - 1]; if (last && (last + ' ' + w).length > most) out.push(w); else out[out.length - 1] = last ? last + ' ' + w : w } return out.slice(0, 3).join('\n') }
+/** The longest name still has to fit on its piece of the strip, 180 points wide. */
+const fit = t => Math.max(13, Math.min(24, Math.floor(180 / (.67 * t.length || 1))));
 const value = (k, v) => k === 'speed' ? v.toFixed(2) + 'x' : k === 'hue' ? Math.round(v) + '\u00b0' : k === 'contrast' ? v.toFixed(2) : (v < .0995 && ZONES.includes(k) ? (v * 100).toFixed(1) : Math.round(v * 100)) + '%';
 function words(s) {
   if (s.dial) {
@@ -126,7 +128,7 @@ function words(s) {
   }
   const coming = s.starting && Date.now() - s.starting < 9000;
   if (s.kind === 'picture') return !s.set.hint ? '' : !status ? coming ? 'LIGHTS\nSTARTING' : 'PRESS\nTO START' : Date.now() < s.until ? 'HOLD\nTO GO\nBACK' : '';
-  if (s.kind === 'deck') return { back: 'BACK', picture: 'PICTURE', controls: 'CONTROLS' }[s.set.go] || '927\nLIGHTS';
+  if (s.kind === 'deck') return { back: 'BACK', picture: 'WHOLE\nDECK', controls: 'CONTROLS' }[s.set.go] || '927\nLIGHTS';
   if (s.kind === 'show') { const x = scene(showOf(s)); return x ? wrap(x.name) : s.set.star ? `STAR ${s.set.star}` : 'PICK A\nSHOW' }
   if (s.kind === 'preset') {
     const left = status?.bedtime || 0; if (bed(s)) return left ? `DARK IN\n${left > 90 ? Math.round(left / 60) + ' MIN' : left + ' S'}` : `BEDTIME\n${bed(s)} MIN`;
@@ -146,7 +148,7 @@ function mark(s) {
 function titles() {
   for (const s of slots.values()) {
     const w = words(s);
-    if (s.dial) { const f = {}; for (const k of ['name', 'value', 'bar']) if (s.said[k] !== w[k]) { s.said[k] = w[k]; f[k] = k === 'bar' && s.set.quiet ? { enabled: w.bar >= 0, value: Math.max(w.bar, 0) } : w[k] } if (Object.keys(f).length) say(s, 'setFeedback', f); continue }
+    if (s.dial) { const f = {}; for (const k of ['name', 'value', 'bar']) if (s.said[k] !== w[k]) { s.said[k] = w[k]; f[k] = k === 'bar' && s.set.quiet ? { enabled: w.bar >= 0, value: Math.max(w.bar, 0) } : k === 'value' ? { value: w.value, font: { size: fit(w.value), weight: 700 } } : w[k] } if (Object.keys(f).length) say(s, 'setFeedback', f); continue }
     if (s.said.title !== w) { s.said.title = w; say(s, 'setTitle', { title: w, target: 0 }) }
     const look = s.kind === 'show' ? `${showOf(s) === state().scene}${scene(showOf(s))?.accent}` : s.kind === 'switch' || s.kind === 'preset' ? mark(s).join() : ''; if (s.look !== look) { s.look = look; s.old = null }
   }
@@ -157,10 +159,10 @@ function titles() {
 function layout(device) {
   const here = [...slots.values()].filter(s => s.device === device), lid = here.filter(s => s.kind === 'picture' && s.set.part === 'lid'), low = f => Math.min(...lid.map(f)), high = f => Math.max(...lid.map(f)), size = devices.get(device)?.size || { columns: 5, rows: 3 };
   const top = lid.length && low(s => s.row) === 0 && here.every(s => s.dial || lid.includes(s) || s.row > high(l => l.row)) ? high(s => s.row) + 1 : 0, dials = here.filter(s => s.dial);
-  const wide = size.columns * (1 + GAP) - GAP, tall = (size.rows - top) * (1 + GAP) + (dials.length ? .85 : -GAP), first = Math.min(...dials.map(s => s.col)), last = Math.max(first + 1, ...dials.map(s => s.col));
+  const wide = size.columns * (1 + GAP) - GAP, tall = (size.rows - top) * (1 + GAP) + (dials.length ? .85 : -GAP), ways = Math.max(size.columns > 4 ? 6 : 4, ...dials.map(s => s.col + 1));                  // a + has four dials, a + XL six. One that is not ours still has its place on the strip
   for (const s of here) {
     if (lid.includes(s)) s.part = ['lid', s.col - low(l => l.col), s.row - low(l => l.row), high(l => l.col) - low(l => l.col) + 1, high(l => l.row) - low(l => l.row) + 1].join();
-    else if (s.dial) s.part = ['field', (s.col - first) / (last - first + 1), (size.rows - top) * (1 + GAP) / tall, (s.col - first + 1) / (last - first + 1), 1].join();
+    else if (s.dial) s.part = ['field', s.col / ways, (size.rows - top) * (1 + GAP) / tall, (s.col + 1) / ways, 1].join();
     else s.part = ['field', s.col * (1 + GAP) / wide, Math.max(s.row - top, 0) * (1 + GAP) / tall, (s.col * (1 + GAP) + 1) / wide, (Math.max(s.row - top, 0) * (1 + GAP) + 1) / tall].join();
     shape(s);
   }
@@ -176,32 +178,35 @@ function shape(s) {
 const middle = s => { const n = (s.part || '').split(',').map(Number); return s.part?.startsWith('lid') ? [(n[1] + .5) / n[3], (n[2] + .5) / n[4]] : [(n[1] + n[3]) / 2, (n[2] + n[4]) / 2] };
 
 // ---- frames ----------------------------------------------------------------------------------------------------------------------------------
-// The app sets the pace. After every picture we ask it a question, and send the next picture when it has answered. What changed most goes first.
-let asked = 0, last = 0, due = 0, most = 48, glow = 1, stats = { t: performance.now(), pictures: 0, sent: 0, wait: 0, cpu: process.cpuUsage() };
+// The app sets the pace: it draws about a thousand keys a second, whatever is on them (measured on a + XL). So a picture is only the keys where something moves, the ones that move most first.
+// After every picture we ask the app a question. What it has not answered is still on its way. A few pictures may be, or 60 a second would be out of reach, but never many: a press of a key waits behind them.
+const SEEN = 1.5;                                                                                             // a change smaller than this is not one an eye can see, in steps of 255
+let flying = [], last = 0, due = 0, most = 24, glow = 1, stats = { t: performance.now(), pictures: 0, sent: 0, wait: 0, took: 0, cpu: process.cpuUsage() };
 function answered() {
-  if (!asked) return; const took = performance.now() - asked; asked = 0; stats.wait = Math.max(stats.wait, took);
-  most = took > 30 ? Math.max(12, most * .85) : Math.min(80, most + 1); draw();
+  const at = flying.shift(); if (!at) return; const took = performance.now() - at; stats.wait = Math.max(stats.wait, took); stats.took += took;
+  most = took > 26 ? Math.max(10, most * .92) : Math.min(60, most + .3); draw();
 }
 function draw() {
-  const now = performance.now(), every = 1000 / FPS; if (!slots.size || !plan || now < due - 1 || (asked && now - asked < 400)) return;
+  const now = performance.now(), every = 1000 / FPS; if (flying.length && now - flying[0] > 400) flying = [];
+  if (!slots.size || !plan || now < due - 1 || flying.length > 2) return;
   due = Math.max(due + every, now);                                                                          // the engine sends one every 10 ms: 20, 20, 10 and again makes 60 a second, "at least 16.7" would make 50
-  const k = 1 - Math.exp(-(now - last) / 14), fader = !status ? 1 : state().dark ? 0 : state().master ?? 1; last = now; let moving = false;
-  if (Math.abs(fader - glow) > .002) { glow += (fader - glow) * k / 3; if (Math.abs(fader - glow) <= .002) glow = fader; for (const s of slots.values()) s.old = null; fresh = true }                 // the deck is a light as well: it follows the master
+  const k = 1 - Math.exp(-(now - last) / 14), fader = !status ? 1 : power < .15 ? 4 * power : .6 + .47 * (power - .15); last = now; let moving = false;
+  if (Math.abs(fader - glow) > .002) { glow += (fader - glow) * k / 3; if (Math.abs(fader - glow) <= .002) glow = fader; for (const s of slots.values()) s.old = null; fresh = true }                 // the deck is a light as well: it follows the master, all the way into the dark. But gently: at 14 % a lamp still shines, and a small screen is just black
   if (fresh) for (let i = 0; i < light.length; i++) { const d = target[i] - light[i]; if (d > .5 || d < -.5) { light[i] += d * k; moving = true } else light[i] = target[i] }
   fresh = moving || (fresh && !!engine);
-  const todo = [];
+  const todo = [], gain = s => glow * (s.kind === 'picture' || quiet(s) ? 1 : s.dial ? .6 : .8);
   for (const s of slots.values()) if (s.src) {
     const v = s.src.read(light); let far = s.old ? 0 : 999; if (s.old) for (let i = 0; i < v.length; i++) { const d = Math.abs(v[i] - s.old[i]); if (d > far) far = d }
-    if (far > 1.2) todo.push([far + (now - s.at) * .4, s, v]);
+    if (!s.old || far * gain(s) > SEEN) todo.push([far + (now - s.at) * .4, s, v]);
   }
   if (!todo.length) return;
   todo.sort((a, b) => b[0] - a[0]);
   for (const [, s, v] of todo.slice(0, most)) {
-    (s.old ||= new Float32Array(v.length)).set(v); s.at = now; s.src.draw(s.px, glow * (s.kind === 'picture' || quiet(s) ? 1 : s.dial ? .5 : .55));
-    if (s.kind === 'show') { const x = scene(showOf(s)), on = x && x.id === state().scene; if (x) box(s.px, s.w, 0, 0, 4, s.h, x.accent); if (on) for (const b of [[0, 0, s.w, 3], [0, s.h - 3, s.w, s.h], [0, 0, 3, s.h], [s.w - 3, 0, s.w, s.h]]) box(s.px, s.w, ...b, GREEN) }
-    if (s.kind === 'switch' || s.kind === 'preset') box(s.px, s.w, 7, s.h - 7, s.w - 7, s.h - 4, mark(s));
+    (s.old ||= new Float32Array(v.length)).set(v); s.at = now; s.src.draw(s.px, gain(s));
+    if (s.kind === 'show') { const x = scene(showOf(s)), on = x && x.id === state().scene; if (x) footlight(s.px, s.w, s.h, x.accent); if (on) for (const b of [[0, 0, s.w, 3], [0, s.h - 3, s.w, s.h], [0, 0, 3, s.h], [s.w - 3, 0, s.w, s.h]]) box(s.px, s.w, ...b, GREEN) }
+    if (s.kind === 'switch' || s.kind === 'preset') { box(s.px, s.w, 5, s.h - 9, s.w - 5, s.h - 2, [0, 0, 0], .6); box(s.px, s.w, 7, s.h - 7, s.w - 7, s.h - 4, mark(s)) }
     const image = url(s.px, s.w, s.h); if (s.dial) say(s, 'setFeedback', { picture: image }); else say(s, 'setImage', { image, target: 0 });
   }
-  stats.pictures++; stats.sent += Math.min(todo.length, most); asked = now; app.send({ event: 'getGlobalSettings', context: ME });
-  if (now - stats.t > 5000) { const s = (now - stats.t) / 1000, c = process.cpuUsage(stats.cpu); log(`${(stats.pictures / s).toFixed(1)} pictures/s, ${(stats.sent / s).toFixed(0)} keys/s, slowest answer ${stats.wait.toFixed(0)} ms, at most ${most.toFixed(0)} at once, ${((c.user + c.system) / 1e4 / s).toFixed(0)}% of a core, ${slots.size} places`); stats = { t: now, pictures: 0, sent: 0, wait: 0, cpu: process.cpuUsage() } }
+  stats.pictures++; stats.sent += Math.min(todo.length, Math.floor(most)); flying.push(now); app.send({ event: 'getGlobalSettings', context: ME });
+  if (now - stats.t > 5000) { const s = (now - stats.t) / 1000, c = process.cpuUsage(stats.cpu); log(`${(stats.pictures / s).toFixed(1)} pictures/s, ${(stats.sent / s).toFixed(0)} keys/s, an answer takes ${(stats.took / stats.pictures).toFixed(0)} ms, the slowest ${stats.wait.toFixed(0)}, up to ${most.toFixed(0)} keys a picture, ${((c.user + c.system) / 1e4 / s).toFixed(0)}% of a core, ${slots.size} places`); stats = { t: now, pictures: 0, sent: 0, wait: 0, took: 0, cpu: process.cpuUsage() } }
 }

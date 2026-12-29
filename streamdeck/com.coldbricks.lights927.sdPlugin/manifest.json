@@ -2,7 +2,7 @@
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "UUID": "com.coldbricks.lights927",
   "Name": "927 Lights",
-  "Version": "1.1.0.0",
+  "Version": "1.1.1.0",
   "Author": "coldbricks",
   "Description": "The show on your laptop, live on every key, on the dials and along the touch strip. Pick shows and presets, turn the lights on and off, and mix the room.",
   "URL": "https://github.com/coldbricks/927-lights",

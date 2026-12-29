@@ -63,4 +63,6 @@ class Lid {
 
 /** A filled box on a w-wide picture. */
 function box(px, w, x0, y0, x1, y1, c, a = 1) { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const o = 3 * (y * w + x); for (let k = 0; k < 3; k++) px[o + k] = px[o + k] * (1 - a) + c[k] * a } }
-module.exports = { url, png, Field, Lid, box };
+/** Light from below in the color of a show, on top of the picture. It is a button, so it stays as bright as it is when the room gets dark. */
+function footlight(px, w, h, c) { for (let y = 0; y < h; y++) { const a = .62 * (y / h) ** 2.2; for (let x = 0; x < w; x++) { const o = 3 * (y * w + x), m = a * (1 - .55 * Math.abs(2 * (x + .5) / w - 1) ** 2); for (let k = 0; k < 3; k++) px[o + k] += c[k] * m } } box(px, w, 0, h - 3, w, h, c) }
+module.exports = { url, png, Field, Lid, box, footlight };

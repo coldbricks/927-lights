@@ -11,7 +11,7 @@ from lights.shows import SCENES
 from tests.test_engine import make
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "streamdeck"))
-from pages import NAME, PAGES, PLUGIN, PRESETS, PROFILE, SHOWS, profile  # noqa: E402
+from pages import DIALS, NAME, PAGES, PLUGIN, PRESETS, PROFILE, SHOWS, profile  # noqa: E402
 from pretend import Deck  # noqa: E402
 node = pytest.mark.skipif(not shutil.which("node"), reason="Node.js is not here")
 
@@ -30,7 +30,7 @@ def play(tmp_path, monkeypatch, page, story):
         try:
             async with Deck(page, port) as deck:
                 for _ in range(160):
-                    if len(deck.picture) == 36 and len(deck.strip) == 6 and all("picture" in s for s in deck.strip.values()): break
+                    if len(deck.picture) + len(deck.strip) == len(deck.places) and all("picture" in s for s in deck.strip.values()): break
                     await asyncio.sleep(.05)
                 await asyncio.sleep(1); await story(e, deck, taps)          # the show begins in the dark
         finally: e.quit.set(); await runner.cleanup()
@@ -69,6 +69,18 @@ def test_the_controls_do_what_they_say(tmp_path, monkeypatch):
         await deck.send("dialRotate", "dial 2", ticks=2); await asyncio.sleep(.3); assert e.state["contrast"] == pytest.approx(1.1) and deck.strip["dial 2"]["value"] == "1.10"; await deck.send("dialDown", "dial 2"); await asyncio.sleep(.3); assert e.state["contrast"] == 1
         await deck.send("dialRotate", "dial 5", ticks=-20); await asyncio.sleep(.3); assert e.state["ceiling"] == 0 and deck.strip["dial 5"]["value"] == "0.0%"; await deck.send("dialRotate", "dial 5", ticks=1); await asyncio.sleep(.3); assert 0 < e.state["ceiling"] < .002                    # fine steps in the dark
         await deck.send("keyDown", "0,0"); await asyncio.sleep(1); assert len(taps) == 1 and len(went(deck)) == 2                                                                  # holding a key only means something on the other page
+    play(tmp_path, monkeypatch, "controls", story)
+
+
+@node
+def test_a_dial_of_somebody_else_keeps_its_place(tmp_path, monkeypatch):
+    """The first dial does something else, and the picture on the rest of the strip stays where it is. A small screen dims more gently than a lamp, or it would just be black. And a long name still fits."""
+    async def story(e, deck, taps):
+        e.change(dict(speed=.25)); strip = lambda d: {at: pixels(s["picture"]) for at, s in d.strip.items()}; light = lambda: np.mean([p.mean() for p in strip(deck).values()])
+        async with Deck("controls", deck.port, dials=(None, *DIALS[1:])) as other:
+            await asyncio.sleep(2); ours, theirs = strip(deck), strip(other); assert set(theirs) == set(ours) - {"dial 0"} and max(np.abs(ours[at] - p).mean() for at, p in theirs.items()) < 5 < np.abs(ours["dial 0"] - ours["dial 5"]).mean()
+        full = light(); e.change(dict(master=.14)); await asyncio.sleep(1); assert .4 < light() / full < .75; e.change(dict(dark=True)); await asyncio.sleep(1.2); assert light() < 1
+        e.change(dict(dark=False, scene="mathtest")); await asyncio.sleep(.6); assert deck.strip["dial 0"]["value"] == SCENES["mathtest"].name and deck.strip["dial 0"]["size"] < 15 and deck.strip["dial 1"]["size"] == 24
     play(tmp_path, monkeypatch, "controls", story)
 
 

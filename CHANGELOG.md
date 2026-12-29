@@ -1,5 +1,13 @@
 # What changed
 
+## 2.1.1, December 2026
+
+**The Stream Deck, on a real one now.** On a Stream Deck + XL the first version of the plugin managed about 31 pictures a second. Elgato's app draws about a thousand keys a second, whatever is on them, and the whole deck wants 2,500. Now the plugin sends the keys where something moves and leaves out what no eye can see: 57 to 59 pictures a second, and less work for the app. [docs/hardware.md](docs/hardware.md#stream-deck)
+
+**It dims more gently.** With the master turned far down a lamp still shines, but the deck was just black. Now it only goes that dark with a blackout and at the end of bedtime.
+
+**On a page of your own.** The picture on the strip stays in place when a dial belongs to another plugin, every show key glows in the color of its show, and long names fit.
+
 ## 2.1, December 2026
 
 **Presets.** One press moves every fader, faded in: NORMAL, SHOWTIME, WORK, MOVIE, NIGHT, or one you saved yourself, with the show and the lamps that play if you like. UNDO takes it back, and one of them can be how the lights start. ALL SETTINGS BACK TO NORMAL is there, too, and leaves everything alone that is yours.
