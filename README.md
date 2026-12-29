@@ -30,11 +30,15 @@ All of it is off until you switch it on. Switch a lamp off again, or end the sho
 
 *What the plugin draws on a Stream Deck + XL, 60 times a second. No icons, no words: press a key and a ring runs through the picture, hold it and your own page is back.*
 
-## With a desk
+## With presets and a desk
 
-![The desk in the panel: a master with a blackout, and a fader for every zone](docs/desk.webp)
+![The top of the panel: presets, bedtime, and a desk with a master, a blackout and a fader for every zone](docs/desk.webp)
 
-One master over everything and a blackout. For the keys, the lid, the lights around you, the ceiling and the light on your face: how bright, how dark, and how much contrast in between. A trim for every lamp, because it depends on the room. And if you own a real lighting desk, [it can take over](docs/dmx.md).
+**One press for everything.** NORMAL, SHOWTIME, WORK, MOVIE and NIGHT fade in, and UNDO takes it back. Save your own: only the faders, or the show and the lamps that play as well. Pick one of them, and that is how the lights start.
+
+**BEDTIME** lets it all sink to black over 5 to 60 minutes. Then the show ends and stays dark, the keyboards too.
+
+**The desk.** One master over everything and a blackout. For the keys, the lid, the lights around you, the ceiling and the light on your face: how bright, how dark, and how much contrast in between. A trim for every lamp, because it depends on the room. The two light keys on the laptop, Fn+F2 and Fn+F3, work while a show plays, and one switch lets them dim the whole room. And if you own a real lighting desk, [it can take over](docs/dmx.md).
 
 ## Start with these
 
@@ -81,7 +85,7 @@ powershell -ExecutionPolicy Bypass -File setup.ps1
 ```
 
 - **Ctrl+Alt+A** turns it on and off, **Ctrl+Alt+N** plays the next show. Everything else is in the panel at http://127.0.0.1:8835/, which only your own machine can open.
-- Off means closed. Nothing keeps running, nothing starts with Windows, and the lights go back to Armoury Crate.
+- Off means closed. Nothing keeps running, nothing starts with Windows, and the lights go back to Armoury Crate. If you would rather have the keyboards dark then, that is a switch in the panel.
 - After a crash, this puts every light back: `.venv\Scripts\python -m lights --release`
 - **Two shows may flash faster than three times a second on the laptop itself:** BOOM and KITT follow your music. On the page they may not.
 

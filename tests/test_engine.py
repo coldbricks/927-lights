@@ -454,3 +454,16 @@ def test_panel_stream_is_paced_by_the_renderer(tmp_path, monkeypatch):
             await ws.close(); await asyncio.sleep(.2); assert not e.panels
         e.quit.set(); e.join(2)
     asyncio.run(go())
+
+
+@pytest.mark.parametrize("free, calls", [(3, 1), (99, 0)])
+def test_the_hotkey_waits_for_the_one_before(monkeypatch, caplog, free, calls):
+    """Off and on again at once: the program that is just closing still holds Ctrl+Alt+N until the room is dark."""
+    tries, heard, pressed = [], [0x0312, 0x0113], []
+    class User:
+        def RegisterHotKey(self, *a): tries.append(a); return len(tries) >= free
+        def GetMessageW(self, m, *a):
+            if heard: m._obj.message = heard.pop(0); return 1
+            return 0
+    monkeypatch.setattr(eng.ctypes.windll, "user32", User()); monkeypatch.setattr(eng, "nap", lambda s: None)
+    eng.hotkeys(types.SimpleNamespace(next_scene=lambda: pressed.append(1))); assert len(tries) == min(free, 20) and len(pressed) == calls and ("is taken" in caplog.text) == (not calls)

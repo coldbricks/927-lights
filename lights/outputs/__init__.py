@@ -18,6 +18,7 @@ class Output(threading.Thread):
         self.frame = None
         self.fps = 0.0
         self.error = ""
+        self.hint = ""                                      # it plays, but there is something you should know
         self.seen = 0.0                                     # when the device itself last answered (time.time), not when we last sent
         self.lights = {}                                    # id -> dict(name, seen, ...), for outputs that are many lights
         self.dark, self.blacked = False, set()              # does it end in the dark, and which of its lights are dark because you switched them off
@@ -119,10 +120,24 @@ def stays_dark(name):
             BEFORE.write_text(json.dumps(d), encoding="utf8")
 
 
+def sleeps(name):
+    """A keyboard that ended in the dark. How it was stays on disk until the next show, because a keyboard comes back with its light."""
+    with _lock:
+        d = _read()
+        d[name]["dark"] = "asleep"
+        BEFORE.write_text(json.dumps(d), encoding="utf8")
+
+
+def asleep(name):
+    """How a keyboard was before it went to sleep, or None."""
+    was = _read().get(name, {})
+    return {k: v for k, v in was.items() if k != "dark"} if was.get("dark") == "asleep" else None
+
+
 def forget_dark():
     """The show is over. What you switched off stays off."""
     for name, was in _read().items():
-        if was.get("dark"):
+        if was.get("dark") is True:
             forget(name)
 
 

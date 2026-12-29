@@ -1,6 +1,6 @@
 # Talk to the running show
 
-The program listens on `http://127.0.0.1:8835`, on your own machine only. The panel, the Stream Deck plugin and everything here use the same five addresses.
+The program listens on `http://127.0.0.1:8835`, on your own machine only. The panel, the Stream Deck plugin and everything here use the same eight addresses.
 
 A web page from somewhere else cannot use it: requests that carry a foreign `Host` or `Origin` get a 403.
 
@@ -9,6 +9,9 @@ A web page from somewhere else cannot use it: requests that carry a foreign `Hos
 | `GET /layout` | everything that does not change: where every key, lamp and lid LED sits, all shows with name, tag line and colors, the limits and defaults of every slider |
 | `GET /ws` | WebSocket: 50 pictures a second, and the status four times a second. `/ws?every=1`: 100 pictures |
 | `POST /set` | change settings. Send only what changes, get the status back |
+| `POST /preset` | `{"play": "night"}` fades to a preset, and `{"play": "undo"}` takes the last one back. `{"play": "factory"}` puts every setting back to normal that is not yours. With `"fade": 10` it takes that many seconds. `{"save": "Friday", "parts": ["levels", "show", "lights"]}` keeps how it is now, and the same name again replaces that one. `{"update": id}`, `{"rename": id, "name": "Attic"}` and `{"forget": id}` are for your own ones |
+| `POST /bedtime` | `{"minutes": 20}`: everything sinks to black that slowly, then the show ends and stays dark. `{"minutes": 0}`: not yet, and the light comes back |
+| `POST /own` | `{"step": 1}`: the keyboard's own dimmer, 0 (dark) to 3 (full), the one on Fn+F2 and Fn+F3 |
 | `POST /tap` | touch the picture: `{"x": 0.5, "y": 0.5}`, from the upper left key to the lower right one. A ring runs out from there |
 | `POST /stop` | lights off. The program puts everything back and closes |
 
@@ -35,6 +38,9 @@ Text messages are JSON, and `/set` answers with the same thing:
 | `kb`, `lid` | pictures a second that really reach the keys and the lid |
 | `ms` | what one picture costs, in milliseconds |
 | `laptop` | false on any PC that is not a SCAR 18: then only the lights around it play |
+| `own` | the step of the keyboard's own dimmer, 0 to 3, or null when the PC does not say |
+| `presets` | what comes with the program, then your own: `id`, `name`, what it is `about`, its `parts`, is it your `own`, and is everything like that right `now` |
+| `fading`, `undo`, `bedtime` | is a preset on its way, can the last one be taken back, and how many seconds are left until dark, or 0 |
 | `info` | what the show says right now |
 | `error` | what is wrong, or empty |
 | `room` | every kind of light: is it wanted, is it there, when was it last heard, and its lamps |
@@ -57,6 +63,10 @@ Text messages are JSON, and `/set` answers with the same thing:
 | `dmx_universe`, `dmx_to` | the first of four universes that go out, and the one address that gets them, or nothing for everybody |
 | `desk`, `desk_universe` | true: a lighting desk may run the show. The first of the universes it uses |
 | `after` | what the lamps do when the show ends: `dark` (the default) or `before`, back to how they were |
+| `boards` | what both keyboards do then: `own` (the default), their own light again, or `dark` |
+| `along` | true: the lid and the lamps go along with the keyboard's own dimmer |
+| `fade` | how many seconds a preset takes, 0 to 10 |
+| `start` | the `id` of the preset it starts with, or nothing for the way you left it |
 | `letters` | what the shows may write on the lid: `none`, `need` (live numbers and flights; the default) or `all` (captions too) |
 | `text` | your own words, up to 60 characters |
 | `stars` | a list of shows for the tour |

@@ -2,9 +2,9 @@
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "UUID": "com.coldbricks.lights927",
   "Name": "927 Lights",
-  "Version": "1.0.0.0",
+  "Version": "1.1.0.0",
   "Author": "coldbricks",
-  "Description": "The show on your laptop, live on every key, on the dials and along the touch strip. Pick shows, turn the lights on and off, and mix the room.",
+  "Description": "The show on your laptop, live on every key, on the dials and along the touch strip. Pick shows and presets, turn the lights on and off, and mix the room.",
   "URL": "https://github.com/coldbricks/927-lights",
   "Icon": "imgs/plugin",
   "Category": "927 Lights",
@@ -63,6 +63,25 @@
       ],
       "DisableAutomaticStates": true,
       "Tooltip": "Lights on and off, next show, tour, level horizon, key rings, and every kind of light in the room.",
+      "States": [
+        {
+          "Image": "imgs/key",
+          "TitleAlignment": "middle",
+          "FontSize": 10,
+          "FontStyle": "Bold"
+        }
+      ]
+    },
+    {
+      "UUID": "com.coldbricks.lights927.preset",
+      "Name": "Preset",
+      "Icon": "imgs/preset",
+      "PropertyInspectorPath": "inspector.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "Tooltip": "Every fader at once, faded in: normal, night, movie, or one you saved yourself. Or bedtime: everything sinks to black, and then the show ends.",
       "States": [
         {
           "Image": "imgs/key",

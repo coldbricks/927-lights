@@ -46,7 +46,7 @@ function heard(m) {
   if (m.event === 'willDisappear') { clearTimeout(s?.held); slots.delete(m.context); return s && layout(s.device) }
   if (!s) return;
   if (m.event === 'didReceiveSettings') { s.set = p.settings || {}; s.said = {}; layout(s.device); return titles() }
-  if (m.event === 'propertyInspectorDidAppear' || m.event === 'sendToPlugin') return app.send({ event: 'sendToPropertyInspector', action: m.action, context: s.ctx, payload: { shows: (plan?.scenes || []).map(x => ({ id: x.id, name: x.name, group: x.group })), kind: s.kind } });
+  if (m.event === 'propertyInspectorDidAppear' || m.event === 'sendToPlugin') return app.send({ event: 'sendToPropertyInspector', action: m.action, context: s.ctx, payload: { shows: (plan?.scenes || []).map(x => ({ id: x.id, name: x.name, group: x.group })), presets: (status?.presets || []).map(x => ({ id: x.id, name: x.name, own: x.own })), kind: s.kind } });
   if (m.event === 'keyDown') return press(s);
   if (m.event === 'keyUp') return clearTimeout(s.held);
   if (m.event === 'dialRotate') { speak(s); return turn(s, p.ticks) }
@@ -68,11 +68,15 @@ function press(s) {
   if (!status) return s.set.hold || (s.kind === 'switch' && (s.set.what || 'on') === 'on') ? start(s) : say(s, 'showAlert');
   if (s.kind === 'show') { const id = showOf(s); return id ? change({ scene: id }, s) : say(s, 'showAlert') }
   if (s.kind === 'picture') return tap(s);
+  if (s.kind === 'preset') return bed(s) ? post('/bedtime', { minutes: status.bedtime ? 0 : bed(s) }, () => say(s, 'showAlert')) : preset(s);
   const what = s.set.what || 'on';
   if (what === 'on') return post('/stop', {}, () => say(s, 'showAlert'));
   if (what === 'next') return step(1, s);
   change({ [what]: !state()[what] }, s);
 }
+/** A preset fades in. A key for bedtime counts minutes instead: "bed 20", and a second press is "not yet". */
+const bed = s => +(/^bed (\d+)$/.exec(s.set.preset || '')?.[1] || 0), chosen = s => status?.presets?.find(x => x.id === (s.set.preset || 'normal'));
+const preset = s => { s.asked = Date.now(); titles(); post('/preset', { play: s.set.preset || 'normal' }, () => say(s, 'showAlert')) };
 /** The engine is off. Its own shortcut in the Start menu turns it on, the same one Ctrl+Alt+A uses. */
 function start(s) {
   const at = path.join(process.env.APPDATA || '', 'Microsoft/Windows/Start Menu/Programs'), link = ['927 Lights.lnk'].map(n => path.join(at, n)).find(p => fs.existsSync(p));
@@ -124,13 +128,18 @@ function words(s) {
   if (s.kind === 'picture') return !s.set.hint ? '' : !status ? coming ? 'LIGHTS\nSTARTING' : 'PRESS\nTO START' : Date.now() < s.until ? 'HOLD\nTO GO\nBACK' : '';
   if (s.kind === 'deck') return { back: 'BACK', picture: 'PICTURE', controls: 'CONTROLS' }[s.set.go] || '927\nLIGHTS';
   if (s.kind === 'show') { const x = scene(showOf(s)); return x ? wrap(x.name) : s.set.star ? `STAR ${s.set.star}` : 'PICK A\nSHOW' }
+  if (s.kind === 'preset') {
+    const left = status?.bedtime || 0; if (bed(s)) return left ? `DARK IN\n${left > 90 ? Math.round(left / 60) + ' MIN' : left + ' S'}` : `BEDTIME\n${bed(s)} MIN`;
+    return s.set.preset === 'undo' ? 'UNDO' : wrap(chosen(s)?.name || (s.set.preset || 'normal').toUpperCase());
+  }
   const what = s.set.what || 'on';
   if (what === 'next') return 'NEXT\nSHOW';
   if (!status) return what === 'on' ? (coming ? 'LIGHTS\nSTARTING' : 'LIGHTS\nOFF') : SWITCHES[what];
   const r = room(what); return `${SWITCHES[what]}\n${r ? { 'NOT THERE': 'NOT\nTHERE', 'HANDING BACK': 'HANDING\nBACK', 'GOING DARK': 'GOING\nDARK' }[r.word] || r.word : state()[what] ? 'ON' : 'OFF'}`;
 }
-/** The color of the line at the bottom of a switch. */
+/** The color of the line at the bottom of a switch or a preset. */
 function mark(s) {
+  if (s.kind === 'preset') return !status ? GRAY : bed(s) ? status.bedtime ? CYAN : GRAY : chosen(s)?.now ? status.fading ? CYAN : GREEN : Date.now() - (s.asked || 0) < 900 ? CYAN : GRAY;
   const what = s.set.what || 'on', r = room(what); if (what === 'next') return CYAN; if (!status) return s.starting && Date.now() - s.starting < 9000 ? CYAN : GRAY;
   return r ? { LIVE: GREEN, LOOKING: CYAN, LISTENING: CYAN, SENDING: CYAN, 'HANDING BACK': CYAN, 'GOING DARK': CYAN, OFF: GRAY }[r.word] || AMBER : state()[what] ? what === 'dark' ? AMBER : GREEN : GRAY;
 }
@@ -139,7 +148,7 @@ function titles() {
     const w = words(s);
     if (s.dial) { const f = {}; for (const k of ['name', 'value', 'bar']) if (s.said[k] !== w[k]) { s.said[k] = w[k]; f[k] = k === 'bar' && s.set.quiet ? { enabled: w.bar >= 0, value: Math.max(w.bar, 0) } : w[k] } if (Object.keys(f).length) say(s, 'setFeedback', f); continue }
     if (s.said.title !== w) { s.said.title = w; say(s, 'setTitle', { title: w, target: 0 }) }
-    const look = s.kind === 'show' ? `${showOf(s) === state().scene}${scene(showOf(s))?.accent}` : s.kind === 'switch' ? mark(s).join() : ''; if (s.look !== look) { s.look = look; s.old = null }
+    const look = s.kind === 'show' ? `${showOf(s) === state().scene}${scene(showOf(s))?.accent}` : s.kind === 'switch' || s.kind === 'preset' ? mark(s).join() : ''; if (s.look !== look) { s.look = look; s.old = null }
   }
 }
 
@@ -190,7 +199,7 @@ function draw() {
   for (const [, s, v] of todo.slice(0, most)) {
     (s.old ||= new Float32Array(v.length)).set(v); s.at = now; s.src.draw(s.px, glow * (s.kind === 'picture' || quiet(s) ? 1 : s.dial ? .5 : .55));
     if (s.kind === 'show') { const x = scene(showOf(s)), on = x && x.id === state().scene; if (x) box(s.px, s.w, 0, 0, 4, s.h, x.accent); if (on) for (const b of [[0, 0, s.w, 3], [0, s.h - 3, s.w, s.h], [0, 0, 3, s.h], [s.w - 3, 0, s.w, s.h]]) box(s.px, s.w, ...b, GREEN) }
-    if (s.kind === 'switch') box(s.px, s.w, 7, s.h - 7, s.w - 7, s.h - 4, mark(s));
+    if (s.kind === 'switch' || s.kind === 'preset') box(s.px, s.w, 7, s.h - 7, s.w - 7, s.h - 4, mark(s));
     const image = url(s.px, s.w, s.h); if (s.dial) say(s, 'setFeedback', { picture: image }); else say(s, 'setImage', { image, target: 0 });
   }
   stats.pictures++; stats.sent += Math.min(todo.length, most); asked = now; app.send({ event: 'getGlobalSettings', context: ME });

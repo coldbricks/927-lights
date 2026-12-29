@@ -85,8 +85,9 @@ def test_the_api_page_knows_every_setting(tmp_path):
     for word in re.findall(r"^\| `(?:GET|POST) (/\w+)", text, re.M): assert f'"{word}"' in (ROOT / "lights" / "engine.py").read_text(encoding="utf8"), word
     known = {w for row in re.findall(r"^\| ((?:`\w+`(?:, )?)+) \|", text, re.M) for w in re.findall(r"`(\w+)`", row)}
     assert known >= {"scene", "on", "tour", "level", "bright", "lid", "speed", "hue", "sat", "places", "letters", "text", "stars", "room", "ceiling", "face"} | set(KINDS)
-    for name in known - {"state", "kb", "lid", "ms", "laptop", "info", "error", "room", "desk"}: assert name in e.state, name
-    assert set(levels.SETTINGS) | {"desk", "desk_universe", "dmx_universe", "dmx_to"} <= known and set(e.status()) == {"state", "kb", "lid", "ms", "laptop", "info", "error", "room", "desk"}
+    status = {"state", "kb", "lid", "ms", "laptop", "own", "info", "error", "room", "desk", "presets", "fading", "undo", "bedtime"}
+    for name in known - status: assert name in e.state, name
+    assert set(levels.SETTINGS) | {"desk", "desk_universe", "dmx_universe", "dmx_to"} | {"boards", "along", "fade", "start", "after"} <= known and set(e.status()) == status <= known
     body = re.search(r'-d "(.+)"$', text, re.M)[1].replace('\\"', '"'); e.change(json.loads(body)); assert e.state["scene"] == "aurora"
 
 

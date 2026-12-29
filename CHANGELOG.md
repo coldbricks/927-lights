@@ -1,5 +1,21 @@
 # What changed
 
+## 2.1, December 2026
+
+**Presets.** One press moves every fader, faded in: NORMAL, SHOWTIME, WORK, MOVIE, NIGHT, or one you saved yourself, with the show and the lamps that play if you like. UNDO takes it back, and one of them can be how the lights start. ALL SETTINGS BACK TO NORMAL is there, too, and leaves everything alone that is yours.
+
+**Bedtime.** Everything sinks to black over 5 to 60 minutes. Then the show ends and stays dark.
+
+**The keyboard's own dimmer.** Fn+F2 and Fn+F3 always worked on top of a show, but the panel did not know. Now it shows the step, changes it, and lets the whole room go along with those two keys. When the show ends, the keyboards can go dark as well.
+
+**The Stream Deck plugin** has a key for presets and bedtime, and both are on the page with the controls.
+
+**The Keychron, right this time.** A camera over the keys found two mistakes. Four rows of its map were in the wrong place, so 76 of its 108 keys showed what a neighbor should have shown. And it was thought to have one brightness for the whole board, so it never got darker with the rest. Now every key has its own color and its own brightness, 60 times a second, and it goes dark without a flicker. [docs/hardware.md](docs/hardware.md#keychron-q6-max)
+
+**Govee lights that were off stay off.** With LAMPS GO BACK TO HOW THEY WERE, a light that was off before the show could stay on after it: a color or a brightness switches these lights on again, and the last of several commands can get lost. Now it is only switched off, and after every change of brightness the light is asked whether it arrived.
+
+**The same camera on the laptop:** what each step of the dimmer leaves, and where all 104 keys sit. [docs/hardware.md](docs/hardware.md#the-laptop)
+
 ## 2.0.1, December 2026
 
 When the show ends, the lamps around you go dark, also when you shut Windows down or sign out in the middle of it. If you want them back the way they were before the show, that is one switch in the panel. A keyboard always gets its own lighting back.

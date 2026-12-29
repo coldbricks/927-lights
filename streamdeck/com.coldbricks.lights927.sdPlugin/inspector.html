@@ -13,9 +13,14 @@ let sock,me,set={},kind;
 function connectElgatoStreamDeckSocket(port,uuid,event,info,action){
   const a=JSON.parse(action);me=uuid;set=a.payload.settings||{};kind=a.action.split('.').pop();
   sock=new WebSocket('ws://127.0.0.1:'+port);sock.onopen=()=>{sock.send(JSON.stringify({event,uuid}));KINDS[kind]?fill(...KINDS[kind]):sock.send(JSON.stringify({event:'sendToPlugin',action:a.action,context:me,payload:{}}))};
-  sock.onmessage=e=>{const m=JSON.parse(e.data);if(m.event==='didReceiveSettings')set=m.payload.settings||{};if(m.event==='sendToPropertyInspector'&&kind==='show')shows(m.payload.shows)}}
+  sock.onmessage=e=>{const m=JSON.parse(e.data);if(m.event==='didReceiveSettings')set=m.payload.settings||{};if(m.event==='sendToPropertyInspector'&&kind==='show')shows(m.payload.shows);if(m.event==='sendToPropertyInspector'&&kind==='preset')presets(m.payload.presets)}}
 const save=()=>sock.send(JSON.stringify({event:'setSettings',context:me,payload:set}));
 function fill(name,key,first,items,hint){const p=document.getElementById('pick');document.getElementById('what').textContent=name;document.getElementById('hint').textContent=hint;p.replaceChildren(...items.map(([v,t])=>new Option(t,v)));p.value=set[key]??first;p.onchange=()=>{set={...set,[key]:p.value};save()}}
+function presets(list){const p=document.getElementById('pick');document.getElementById('what').textContent='Preset';document.getElementById('hint').textContent=list.length?'It fades in. BEDTIME lets everything sink to black over that many minutes, then the show ends and stays dark. Press again: not yet.':'Turn the lights on to see your own ones.';
+  const group=(name,items)=>{if(!items.length)return;const g=document.createElement('optgroup');g.label=name;g.append(...items.map(([v,t])=>new Option(t,v)));p.append(g)};p.replaceChildren();
+  group('READY MADE',list.some(x=>!x.own)?list.filter(x=>!x.own).map(x=>[x.id,x.name]):[['normal','NORMAL'],['showtime','SHOWTIME'],['work','WORK'],['movie','MOVIE'],['night','NIGHT']]);group('YOUR OWN',list.filter(x=>x.own).map(x=>[x.id,x.name]));
+  if(set.preset&&!['undo'].includes(set.preset)&&!/^bed /.test(set.preset)&&![...p.options].some(o=>o.value===set.preset))group('YOUR OWN',[[set.preset,'Not there right now']]);
+  group('AND',[['undo','Undo the last preset'],...[5,10,20,30,60].map(m=>['bed '+m,'Bedtime, '+m+' minutes'])]);p.value=set.preset||'normal';p.onchange=()=>{set={preset:p.value};save()}}
 function shows(list){const p=document.getElementById('pick');document.getElementById('what').textContent='Show';document.getElementById('hint').textContent=list.length?'A star key plays the show you starred in the panel, in that order.':'Turn the lights on to see the list.';
   p.replaceChildren(new Option('Choose a show',''));const star=document.createElement('optgroup');star.label='YOUR STARS';for(let n=1;n<10;n++)star.append(new Option('Star '+n,'*'+n));p.append(star);
   let g;for(const s of list){if(g?.label!==s.group){g=document.createElement('optgroup');g.label=s.group;p.append(g)}g.append(new Option(s.name,s.id))}

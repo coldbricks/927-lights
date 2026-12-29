@@ -2,7 +2,7 @@
 
 The engine calls paint() for every frame and never waits for a light: every kind has a thread of its own, and hands back on that thread too.
 Nothing here is on until you switch it on, and a lamp only plays when you picked it: the ones in the bathroom stay out of it.
-What you switch off goes dark, and so does every lamp when the show ends. Or they go back to how they were before the show: that is a switch in the panel. A keyboard always gets its own lighting back.
+What you switch off goes dark, and so does every lamp when the show ends. Or they go back to how they were before the show: that is a switch in the panel. A keyboard gets its own lighting back, unless you want that dark as well.
 """
 import math
 import time
@@ -15,7 +15,7 @@ from lights.outputs.govee import Govee
 from lights.outputs.keychron import Keychron
 from lights.outputs.litra import Litra
 
-KINDS = dict(keychron=("KEYCHRON", "Q6 Max, on USB. Every key plays what the same key on the laptop does.", Keychron),
+KINDS = dict(keychron=("KEYCHRON", "Q6 Max, plugged in, the switch at its back on CABLE. Every key plays what the same key on the laptop does.", Keychron),
              govee=("GOVEE", "Lights around you, over your own network. The laptop's light bar, only bigger.", Govee),
              sky=("SKY", "Aputure and amaran lights at the ceiling, through amaran Desktop. The sky over the picture.", Amaran),
              litra=("LITRA GLOW", "The light that points at you. As warm as the show, and dim unless you say otherwise.", Litra),
@@ -25,8 +25,8 @@ LATE = 15.0                                                 # seconds without a 
 
 
 class Rig:
-    def __init__(self, state):
-        self.state = state                                  # the engine's settings. Only read here
+    def __init__(self, state, faders=None):
+        self.state, self.faders = state, state if faders is None else faders              # the engine's settings, and where the faders stand right now. Only read here
         self.running, self.leaving = {}, {}                 # kind -> output
         self.lit = False                                    # are the lights on at all?
         self.room, self.shown = room.Room(), {}             # light -> its color right now
@@ -47,14 +47,19 @@ class Rig:
                 self.running[kind].start()
             elif not want and now is not None:
                 self.leaving[kind] = self.running.pop(kind)
-                self.leaving[kind].leave(dark=self.lit or self.state["after"] == "dark")
+                self.leaving[kind].leave(dark=self.ends_dark(kind))
+
+    def ends_dark(self, kind):
+        """A lamp you switch off goes dark, and when the show ends it is the way you want it. A keyboard you have to read, so it only goes dark at the end, and only if you say so."""
+        return not self.lit and self.state["boards"] == "dark" if kind == "keychron" else self.lit or self.state["after"] == "dark"
 
     def stop(self, wait=8.0):
         """The show is over. All at once, so it takes as long as the slowest light."""
         out, end = [*self.running.values(), *self.leaving.values()], time.monotonic() + wait
+        kinds = [*self.running, *self.leaving]
         self.running, self.leaving, self.lit = {}, {}, False
-        for o in out:
-            o.leave(dark=self.state["after"] == "dark")
+        for kind, o in zip(kinds, out):
+            o.leave(dark=self.ends_dark(kind))
         for o in out:
             o.stop(max(end - time.monotonic(), .1))
 
@@ -67,14 +72,15 @@ class Rig:
     def paint(self, light, gain, real, keys=None, lid=None):
         """light: (117, 3), linear, 0..1: what the laptop shows right now, before anybody turned it down. gain: the master. keys, lid: the bytes its lamps get."""
         self.settle()
-        on, s, self.sent = self.running, self.state, {}
+        on, s, self.sent = self.running, self.faders, {}
         if not on:
             self.shown = {}
             return
         if "keychron" in on:
             o = on["keychron"]
             o.range, o.frame = (*levels.span(s, "board"), gain), room.TO_BOARD @ levels.steeper(light, s["board_contrast"])
-            self.sent["board"] = levels.meter(o.frame.max(1) * o.range[1] * gain)
+            low, high = o.range[:2]
+            self.sent["board"] = levels.meter((low + (high - low) * np.minimum(o.frame.max(1), 1)) * gain)
         if "dmx" in on and keys is not None:
             (*ends, face), white = (levels.span(s, z) for z in ("room", "ceiling", "face")), self.stage.step(light, real, [s[f"{z}_contrast"] for z in ("room", "ceiling", "face")])
             ring, sky = (self.stage_range[z](c, *e) * gain for z, c, e in zip(("room", "ceiling"), (white[0], white[1][None]), ends))
@@ -118,8 +124,8 @@ class Rig:
         out, now, names = [], time.time(), self.state["places"]
         for kind, (name, about, _) in KINDS.items():
             o = self.running.get(kind)
-            word = ("OFF" if kind not in self.leaving else "GOING DARK" if self.leaving[kind].dark and kind != "keychron" else "HANDING BACK") if o is None else "NOT THERE" if o.error else "LOOKING" if not o.seen else "LATE" if now - o.seen > LATE else "SENDING" if kind == "dmx" else "LIVE"              # nobody answers DMX, so all we know is that we send
-            out.append(dict(id=kind, name=name, about=about, on=bool(self.state[kind]), word=word, note=o.error if o else "", seen=o.seen if o else 0, many=kind in MANY, lamps=[
+            word = ("OFF" if kind not in self.leaving else "GOING DARK" if self.leaving[kind].dark else "HANDING BACK") if o is None else "NOT THERE" if o.error else "LOOKING" if not o.seen else "LATE" if now - o.seen > LATE else "SENDING" if kind == "dmx" else "LIVE"              # nobody answers DMX, so all we know is that we send
+            out.append(dict(id=kind, name=name, about=about, on=bool(self.state[kind]), word=word, note=(o.error or o.hint) if o else "", seen=o.seen if o else 0, many=kind in MANY, lamps=[
                 dict(id=i, name=names.get(i, {}).get("name") or o.lights[i]["name"], at=at, on=plays, trim=trim, dark=i in o.blacked, late=now - o.lights[i]["seen"] > LATE, seen=o.lights[i]["seen"]) for i, (at, plays, trim) in self.lamps(kind).items()] if kind in MANY else []))
         return out
 

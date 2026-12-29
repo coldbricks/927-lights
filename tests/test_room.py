@@ -5,7 +5,7 @@ import pytest
 from aiohttp import web
 from lights import engine as eng, geometry as g, outputs, rig, room
 from lights.outputs import amaran, govee, keychron, litra
-from lights.outputs.keychron import N, Keychron, to_hs
+from lights.outputs.keychron import N, Keychron
 from lights.shows import SCENES
 from tests.test_engine import flashes, make
 
@@ -23,9 +23,9 @@ def until(true, seconds=5.0):
     return False
 
 
-# ---- a Keychron, after its own source: keychron_rgb.c, mixed_rgb.c, per_key_rgb.c, rgb_matrix.c, color.c ------------------
+# ---- a Keychron. Two kinds of firmware: the one here, measured with a camera, and the one Keychron published a month later (keychron_rgb.c, mixed_rgb.c, per_key_rgb.c, rgb_matrix.c, color.c) ------------------
 def qmk_rgb(h, s, v):
-    h, s, v = int(h), int(s), int(v)
+    h, s, v = int(h), int(s), int(room.CURVE[int(v)])
     if s == 0: return v, v, v
     part = h * 6 // 255; rest = ((h * 2 - part * 85) * 3) & 0xFFFF
     p, q, t = v * (255 - s) >> 8, v * (255 - (s * rest >> 8)) >> 8, v * (255 - (s * (255 - rest) >> 8)) >> 8
@@ -34,26 +34,29 @@ def qmk_rgb(h, s, v):
 
 class Board:
     """What it does with every message, and what its LEDs would show."""
-    def __init__(self, leds=N, able=0x80, noise=False):
-        self.saved = dict(bright=190, speed=127, color=[0, 255])
+    def __init__(self, leds=N, able=0x80, noise=False, built="2025-04-30-10:52:04"):
+        self.saved = dict(bright=190, speed=127, color=[0, 255]); self.built, self.single, self.flashed = built, built < "2025-05-30", []
         self.s = dict(leds=[43, 255, 255] * leds, groups=[0] * leds, does=[[5, 0, 255, 127, 136, 19, 0, 0]] + [[0] * 8 for _ in range(4)] + [[2, 0, 255, 127, 136, 19, 0, 0]] + [[0] * 8 for _ in range(4)], type=0, effect=5, **{k: v for k, v in self.saved.items()})
-        self.n, self.able, self.noise, self.out, self.quiet, self.drawn, self.at, self.wait = leds, able, noise, [], False, 5, 0.0, True
+        self.n, self.able, self.noise, self.out, self.quiet, self.drawn, self.at, self.mode, self.told = leds, able, noise, [], False, 5, 0.0, 5, 0
 
     def draw(self):
-        """Every 16 ms. A new effect takes brightness, speed and color from flash again: that is the trap."""
-        if self.s["effect"] != self.drawn and time.monotonic() - self.at > .016:
-            self.s |= {k: v for k, v in self.saved.items()}; self.drawn = self.s["effect"]
+        """Every 16 ms. A new effect takes brightness, speed and color from flash again: that is the trap. flashed: the brightest key of every picture it really drew."""
+        if time.monotonic() - self.at > .016:
+            if self.s["effect"] != self.drawn: self.s |= {k: v for k, v in self.saved.items()}; self.drawn = self.s["effect"]
+            self.at = time.monotonic(); self.flashed.append(int(self.shows().max()))
 
     def write(self, b):
-        self.draw()
+        self.draw(); self.told += 1
         assert len(b) == 33 and b[0] == 0; d = bytearray(b[1:]); s = self.s
         if self.quiet: return 33
         if d[0] == 0xA2: d[2] = self.able
+        elif d[0] == 0xA1: d[1:] = f"v1.1.1 {self.built}".encode().ljust(31, b"\0")
+        elif d[0] == 0xA7: assert d[1] == 0x0B; d[2:7] = 0, 88, 2, 32, 28
         elif d[0] in (7, 8) and d[1] == 3:
             name = {1: "bright", 2: "effect", 3: "speed", 4: "color"}[d[2]]
             if d[0] == 7:
-                s[name] = [d[3], d[4]] if name == "color" else d[3] * 255 >> 8 if name == "bright" and d[3] < 255 else d[3]
-                if name == "effect": self.at = time.monotonic()
+                if name == "effect": s[name] = d[3]; self.mode = d[3] or self.mode; self.at = time.monotonic()
+                elif s["effect"]: s[name] = [d[3], d[4]] if name == "color" else d[3] * 255 >> 8 if name == "bright" and d[3] < 255 else d[3]             # switched off, it takes none of these
             elif name == "color": d[3:5] = bytes(s["color"])
             else: d[3] = s[name]
         elif d[0] == 0xA8:
@@ -78,19 +81,25 @@ class Board:
     def error(self): return ""
     def close(self): pass
 
+    def switch(self): self.s["effect"] = 0 if self.s["effect"] else self.mode; self.at = 0; self.draw()                    # its own key, Fn and Tab
+
     def shows(self):
         """(108, 3) bytes, as its LEDs would be."""
-        self.draw(); s = self.s; hsv = np.array(s["leds"]).reshape(-1, 3)
-        if s["effect"] == 24: return np.array([qmk_rgb(*hsv[i, :2], s["bright"]) if s["does"][5 * s["groups"][i]][0] == 23 else (0, 0, 0) for i in range(self.n)])
-        return np.array([qmk_rgb(*hsv[i, :2], s["bright"]) for i in range(self.n)])
+        s = self.s; hsv = np.array(s["leds"]).reshape(-1, 3); own = s["effect"] in (23, 24) and self.single
+        dark = np.array([s["effect"] == 0 or s["effect"] == 24 and s["does"][5 * g][0] != 23 for g in s["groups"]])
+        return np.array([(0, 0, 0) if off else qmk_rgb(*c[:2], c[2] if own else s["bright"]) for off, c in zip(dark, hsv)])
 
 
 @pytest.fixture
 def board(monkeypatch):
     b = Board()
-    monkeypatch.setattr(keychron.hid, "enumerate", lambda *a: [dict(usage_page=0xFF60, usage=0x61, path=b"x")])
+    monkeypatch.setattr(keychron.hid, "enumerate", lambda *a: [dict(usage_page=0xFF60, usage=0x61, path=b"x")]); monkeypatch.setattr(keychron, "on_air", lambda: False)
     monkeypatch.setattr(keychron.hid, "device", lambda: types.SimpleNamespace(open_path=lambda p: None, **{k: getattr(b, k) for k in ("write", "read", "set_nonblocking", "error", "close")}))
     return b
+
+
+BUILT = "2025-04-30-10:52:04", "2025-05-30-09:00:00"                          # a brightness for every key, one brightness for all
+rest = lambda s: {n: v for n, v in s.items() if n != "bright"}
 
 
 def test_keychron_map_is_the_real_keyboard():
@@ -100,6 +109,8 @@ def test_keychron_map_is_the_real_keyboard():
     row = lambda s: [at[4 + ord(c) - 97][0] for c in s]
     assert all(np.allclose(np.diff(row(s)), 19.05, atol=.11) for s in ("qwertyuiop", "asdfghjkl", "zxcvbnm")) and at[0x29][0] < at[0x3A][0] and at[0x28][0] > at[0x34][0]
     assert w[use == 0x2C] == 6.25 and h[use == 0x57] == 2 and h[use == 0x58] == 2
+    light = lambda code: int(np.flatnonzero(use == code)[0]); assert [light(c) for c in (0x29, 0x45, 0x35, 0x56, 0x2B, 0x57, 0x39, 0x28, 0x5C, 0xE1, 0xE5, 0x59, 0x58, 0xE0, 0x63)] == [0, 12, 20, 40, 41, 61, 62, 74, 75, 78, 89, 91, 94, 95, 107] and (x[19], y[19]) == (419.1, 9.5)     # its own answer to A8 06: Esc, F12, `, KP-, Tab, KP+, Caps, Enter, KP4, both Shifts, KP1, KP Enter, Ctrl, KP.
+    order = np.lexsort((x, np.where(h == 2, y - 9.5, y))); assert (order == np.arange(108)).all()                    # row by row, from left to right. Four keys at the right edge once broke that, and 76 keys showed their neighbor's light
 
 
 def test_same_key_same_light():
@@ -111,63 +122,97 @@ def test_same_key_same_light():
 
 
 def test_colors_survive_the_firmware():
-    c = np.vstack([np.random.default_rng(0).integers(0, 256, (3000, 3)), np.eye(3) * 255, [[255] * 3, [0] * 3, [255, 128, 0], [128, 0, 255]]]).astype(int)
-    back = np.array([qmk_rgb(*hs, v) for hs, v in zip(to_hs(c), c.max(1))])
-    assert np.abs(back - c).max() <= 5 and np.abs(back - c).mean() < 1
+    r = np.random.default_rng(0); c = np.vstack([r.integers(0, 256, (3000, 3)), np.eye(3) * 255, [[255] * 3, [0] * 3, [255, 128, 0], [128, 0, 255]]]).astype(int); hsv = room.to_hsv(c / 255); back = np.array([qmk_rgb(*x) for x in hsv])
+    assert (room.shown(hsv) == back).all() and np.abs(back - c).max() <= 4 and np.abs(back - c).mean() < .6
+    c = r.integers(0, 13, (3000, 3)); back = room.shown(room.to_hsv(c / 255)); assert np.abs(back - c).max() <= 1 and (back == c).all(1).mean() > .85                    # at night: a master at 14 % leaves five steps of light
+    assert (room.CURVE[[0, 1, 9, 10, 64, 128, 254, 255]] == [0, 1, 1, 2, 12, 48, 253, 255]).all() and (np.diff(room.CURVE) >= 0).all() and np.abs(room.CURVE[room.VALUE] - np.arange(256)).max() <= 1            # led_tables.c
+    assert (room.shown(room.to_hsv([[7, 7, 7], [0, 0, 0], [-1, 0, 0], [2, 0, 0]])) == [[255] * 3, [0] * 3, [0] * 3, [255, 0, 0]]).all()
 
 
 @pytest.mark.parametrize("noise", [False, True])
-def test_keychron_plays_and_gets_everything_back(board, noise):
-    board.noise = noise; before = json.loads(json.dumps(board.s)); r = np.random.default_rng(3)
+@pytest.mark.parametrize("built", BUILT)
+def test_keychron_plays_and_gets_everything_back(board, noise, built):
+    board.__init__(noise=noise, built=built); before = json.loads(json.dumps(board.s)); r = np.random.default_rng(3)
     k = Keychron(); h = k.open()
-    assert board.shows().max() == 0 and "keychron" in outputs.waiting()                                 # it starts dark, and the note is on disk before anything changes
+    assert board.shows().max() == 0 and "keychron" in outputs.waiting() and k.single == (built == BUILT[0])             # it starts dark, and the note is on disk before anything changes
     hue = r.random(108); f = np.stack([.5 + .5 * np.sin(6.28 * (hue + p)) for p in (0, .33, .66)], 1); f[::3] = 0
     for _ in range(6): k.write(h, f); time.sleep(.02)
     now = board.shows()
-    assert now[::3].max() == 0 and (now.max(1)[f.max(1) > .4] > 200).all()                             # black is black, and the rest is lit
+    assert now[::3].max() == 0 and (now.max(1)[f.max(1) > .4] > (255 * f.max(1)[f.max(1) > .4] - 3 if k.single else 200)).all()               # black is black, and the rest is lit
     lit = now.max(1) > 0; assert np.abs(now[lit] / now[lit].max(1, keepdims=True) - f[lit] / f[lit].max(1, keepdims=True)).max() < .05      # in the right colors
-    count = len(board.out); assert k.write(h, f) is False and len(board.out) == count                   # nothing changed, nothing sent
-    for level in (.5, .1, .02): k.write(h, f * level); assert abs(board.s["bright"] - 255 * level * np.partition(f.max(1), -3)[-3]) < 3
+    count = board.told; assert k.write(h, f) is False and board.told == count                           # nothing changed, nothing sent
+    for level in (.5, .1, .02):
+        k.write(h, f * level); top = np.partition(f.max(1), -3)[-3] if not k.single else f.max(); assert abs(board.shows().max() - 255 * level * top) < 3             # as much light as the picture has, through the curve of the board
     k.write(h, f * 0); assert board.shows().max() == 0
     k.release(h)
-    assert {n: v for n, v in board.s.items() if n != "bright"} == {n: v for n, v in before.items() if n != "bright"} and abs(board.s["bright"] - before["bright"]) <= 1 and not outputs.waiting()
+    assert rest(board.s) == rest(before) and abs(board.s["bright"] - before["bright"]) <= 1 and not outputs.waiting()
 
 
-def test_keychron_after_a_crash(board):
-    before = json.loads(json.dumps(board.s)); k = Keychron(); h = k.open(); k.write(h, np.ones((108, 3)))
+def test_every_key_has_its_own_brightness(board):
+    k = Keychron(); h = k.open(); f = np.linspace(0, 1, 108)[:, None] * [1, .5, .25]; k.write(h, f); assert np.abs(board.shows() - 255 * f).max() <= 3                    # from black to full, side by side
+    k.range = .1, .5, 1.0; k.write(h, f); now = board.shows(); assert abs(now.max() - 127) <= 2 and 24 <= now.max(1).min() <= 27 and (np.diff(now.max(1)) >= -1).all()       # darkest and brightest of its fader: black keeps a glow, in a color
+    k.range = .1, .5, .0196; k.write(h, f); assert board.shows().max() == 2 or board.shows().max() == 3; k.range = 0, 1, 0; k.write(h, f); assert board.shows().max() == 0       # and the master takes all of it down
+    k.range = 0, 1, 1; k.write(h, f); told, f[5] = board.told, (0, 0, 1); k.write(h, f); assert board.told == told + 1 and list(board.shows()[5]) == [0, 0, 255]                # one key changes: one message
+
+
+@pytest.mark.parametrize("built", BUILT)
+def test_keychron_after_a_crash(board, built):
+    board.__init__(built=built); before = json.loads(json.dumps(board.s)); k = Keychron(); h = k.open(); k.write(h, np.ones((108, 3)))
     k2 = Keychron(); h = k2.open(); k2.write(h, np.ones((108, 3)) * .5)                                  # the first one died: the second must not take the show for the keyboard's own lighting
     assert k2.before["effect"] == 5; k2.release(h)
-    assert board.s["effect"] == before["effect"] and board.s["leds"] == before["leds"] and not outputs.waiting()
+    assert rest(board.s) == rest(before) and not outputs.waiting()
+
+
+@pytest.mark.parametrize("built", BUILT)
+def test_keychron_can_end_in_the_dark(board, tmp_path, built):
+    board.__init__(built=built); before = json.loads(json.dumps(board.s)); but = lambda s: {n: v for n, v in s.items() if n not in ("bright", "effect")}; full = np.ones((108, 3))
+    k = Keychron(); h = k.open(); k.write(h, full); k.write(h, full * 0); time.sleep(.02); board.flashed.clear(); k.dark = True; k.release(h); outputs.forget_dark(); time.sleep(.02); board.draw()
+    assert max(board.flashed) == 0 and board.shows().max() == 0 and but(board.s) == but(before) and board.s["effect"] == 0 and not outputs.waiting() and outputs.asleep("keychron")["bright"] == 190        # not one picture of its own light, and it is really off
+    board.switch(); assert board.s["effect"] == 5 and board.s["bright"] == 190; board.switch()                                                                               # Fn and Tab: its own light, as bright as always
+    k = Keychron(); h = k.open(); assert (k.before["bright"], k.before["effect"]) == (190, 5) and outputs.asleep("keychron") is None; k.write(h, full); k.release(h); assert rest(board.s) == rest(before) and abs(board.s["bright"] - 190) <= 1 and not outputs._read()        # the next show knows how it was
+    k = Keychron(); k.dark = True; k.release(k.open()); board.switch(); board.s["bright"] = 80; k = Keychron(); h = k.open(); assert k.before["bright"] == 80; k.release(h); assert abs(board.s["bright"] - 80) <= 1 and not outputs._read()                                         # you switched it on in the night, and turned it down: that counts now
+    board.switch(); k = Keychron(); h = k.open(); k.write(h, full); assert board.shows().max() == 255; k.release(h); assert board.shows().max() == 0 and board.s["effect"] == 0 and not outputs._read(); board.s["effect"] = 5                                                    # its light was off before the show: off it is
+    e = make(tmp_path); e.change(dict(keychron=True, boards="dark")); red = np.zeros((117, 3)); red[:, 0] = 1; paint = lambda: (e.rig.paint(red, 1, .01), time.sleep(.01))[0]; word = lambda: e.rig.status()[0]["word"]
+    e.rig.lit = True; assert until(lambda: paint() or board.shows().max() > 200); e.change(dict(keychron=False)); paint(); assert word() == "HANDING BACK" and until(lambda: paint() or word() == "OFF") and board.s["effect"] == 5                                   # switched off in the middle of a show: you still have to read it
+    e.change(dict(keychron=True)); assert until(lambda: paint() or word() == "LIVE" and board.shows().max() > 200); e.rig.lit = False; paint(); assert word() == "GOING DARK" and until(lambda: paint() or word() == "OFF") and board.shows().max() == 0
+    e.rig.lit = True; assert until(lambda: paint() or board.shows().max() > 200); e.rig.stop(); assert board.shows().max() == 0 and but(board.s) == but(before)
+
+
+def test_keychron_says_when_it_is_on_bluetooth(board, monkeypatch):
+    k = Keychron(); h = k.open(); air = [True]; monkeypatch.setattr(keychron, "on_air", lambda: air[0]); f = np.ones((108, 3)); k.write(h, f); assert "after 10 minutes" in k.hint and "CABLE" in k.hint
+    air[0] = False; k.write(h, f); assert k.hint; k.looked -= 6; k.write(h, f); assert k.hint == "" and board.shows().max() == 255
 
 
 def play(k, frames, hz=60):
     """What the whole board looks like, picture by picture."""
     seen = []
-    for f in frames: k.lit, _, level = k.picture(f, 1 / hz); seen.append(k.lit * level / 255)
+    for f in frames: lit, _, level = k(f, 1 / hz); seen.append(lit * level / 255)
     return np.array(seen)
 
 
-def test_keychron_never_flashes_as_a_whole(board):
-    """A few keys that flicker set the brightness of the whole board. Without the guard that would be a strobe."""
-    k = Keychron(); k.open(); frames = []
+def test_keychron_never_flashes_as_a_whole():
+    """A few keys that flicker set the brightness of a board that has only one. Without the guard that would be a strobe."""
+    frames = []
     for n in range(300):
         f = np.full((108, 3), .35); f[:4] = 1 if n // 5 % 2 else .35; frames.append(f)                    # 6 times a second
-    k.picture.guard = lambda picture, real: picture; got = flashes(play(k, frames).mean(1)); assert max(((got >= a) & (got < a + 60)).sum() for a in got) > 4
-    k = Keychron(); k.open(); got = flashes(play(k, frames).mean(1)); assert len(got) and all(((got >= a) & (got < a + 60)).sum() <= 3 for a in got)
+    k = room.OneLevel(108); k.guard = lambda picture, real: picture; got = flashes(play(k, frames).mean(1)); assert max(((got >= a) & (got < a + 60)).sum() for a in got) > 4
+    got = flashes(play(room.OneLevel(108), frames).mean(1)); assert len(got) and all(((got >= a) & (got < a + 60)).sum() <= 3 for a in got)
+    k = room.Steady(108); strobe = [np.full((108, 3), float(n // 5 % 2)) for n in range(300)]; got = flashes(np.array([k(f, 1 / 60).mean() for f in strobe])); assert len(got) and all(((got >= a) & (got < a + 60)).sum() <= 3 for a in got)
+    k = room.Steady(108); assert all(np.allclose(k(f, 1 / 60), f) for f in frames)                         # four keys may flicker as much as they like when the others stay as they are
 
 
-def test_keychron_background_does_not_blink_with_sparks(board):
-    k = Keychron(); k.open(); frames = []
+def test_keychron_background_does_not_blink_with_sparks():
+    frames = []
     for n in range(480):
         f = np.full((108, 3), .1); f[:5] = 1 if n < 240 and n % 15 < 3 else .1; frames.append(f)          # a spark four times a second, then none
-    dim = play(k, frames)[:, 50]
+    dim = play(room.OneLevel(108), frames)[:, 50]
     assert (np.diff((dim > 0).astype(int)) != 0).sum() <= 2 and dim[30:240].max() == 0 and abs(dim[-1] - .1) < .01       # it goes once, and comes back once
 
 
-def test_keychron_fades_to_the_end(board):
+def test_keychron_fades_to_the_end():
     """A picture that fades as a whole keeps its shape: nothing is cut off early."""
-    k = Keychron(); k.open(); shape = np.linspace(.35, 1, 108)[:, None] * np.ones(3)
-    seen = play(k, [shape * np.exp(-n / 18) for n in range(80)]); assert all((s > 0).all() for s in seen[:60]) and abs(seen[40].max() - np.exp(-40 / 18)) < .03
+    shape = np.linspace(.35, 1, 108)[:, None] * np.ones(3)
+    seen = play(room.OneLevel(108), [shape * np.exp(-n / 18) for n in range(80)]); assert all((s > 0).all() for s in seen[:60]) and abs(seen[40].max() - np.exp(-40 / 18)) < .03
 
 
 @pytest.mark.parametrize("wrong, says", [(dict(able=0), "no per-key"), (dict(leds=100), "100 lights")])
@@ -185,7 +230,7 @@ def test_keychron_pulled_out(board):
 # ---- Govee lights: a few on this machine, each with its own address ----------------------------------------------------------------
 class Lamp(threading.Thread):
     def __init__(self, ip, on=1, drop=0.0):
-        super().__init__(daemon=True); self.ip, self.drop, self.log, self.r = ip, drop, [], np.random.default_rng(0)
+        super().__init__(daemon=True); self.ip, self.drop, self.log, self.r, self.lose, self.hasty, self.last = ip, drop, [], np.random.default_rng(0), [], False, []
         self.state = dict(onOff=on, brightness=7, color=dict(r=255, g=0, b=0), colorTemInKelvin=0); self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.s.bind((ip, 0)); self.port = self.s.getsockname()[1]; self.start()
 
     def run(self):
@@ -194,12 +239,16 @@ class Lamp(threading.Thread):
             except OSError: return
             m = json.loads(raw)["msg"]; cmd, d = m["cmd"], m["data"]
             if self.r.random() < self.drop: continue                                                        # UDP: now and then one is lost
+            if cmd in self.lose: self.lose.remove(cmd); continue
+            if self.hasty and cmd not in ("scan", "devStatus"):                                             # several at once: the real ones lose the last of them now and then
+                self.last = [*self.last[-2:], time.monotonic()]
+                if len(self.last) == 3 and self.last[2] - self.last[0] < .1 and cmd == "turn": continue
             if cmd not in ("scan", "devStatus"): self.log.append((cmd, d, time.monotonic()))
             if cmd == "scan": self.tell("scan", dict(ip=self.ip, device=f"AA:{self.ip}", sku="H61E5"))
             if cmd == "devStatus": self.tell("devStatus", self.state)
             if cmd == "turn": self.state["onOff"] = d["value"]
-            if cmd == "brightness": self.state["brightness"] = d["value"]
-            if cmd == "colorwc": self.state |= dict(color=d["color"], colorTemInKelvin=d["colorTemInKelvin"])
+            if cmd == "brightness": self.state |= dict(brightness=d["value"], onOff=1)                     # it switches a dark one on, like the real ones
+            if cmd == "colorwc": self.state |= dict(color=d["color"], colorTemInKelvin=d["colorTemInKelvin"], onOff=1)
 
     def tell(self, cmd, data): self.s.sendto(json.dumps(dict(msg=dict(cmd=cmd, data=data))).encode(), ("127.0.0.1", govee.HEAR))
 
@@ -243,6 +292,19 @@ def test_switched_off_means_dark(house, drop):
 def test_govee_puts_back_even_when_messages_get_lost(house):
     a = house("127.0.0.21"); was = json.loads(json.dumps(a.state)); o = govee.Govee(); o.frame = {"AA:127.0.0.21": (1, 2, 3, 30)}; o.start()
     assert until(lambda: a.state["color"] == dict(r=1, g=2, b=3)); a.drop = .4; o.stop(); assert a.state == was and not outputs.waiting()
+
+
+def test_govee_light_that_was_off_goes_off_without_a_flash(house):
+    a = house("127.0.0.23", on=0); a.state["brightness"] = 100; o = govee.Govee(); o.frame = {"AA:127.0.0.23": (1, 2, 3, 30)}; o.start(); assert until(lambda: a.state["onOff"] == 1 and a.state["brightness"] == 30)
+    a.hasty, n = True, len(a.log); o.stop(); assert a.state["onOff"] == 0 and {c for c, _, _ in a.log[n:]} == {"turn"} and not outputs.waiting()
+
+
+def test_govee_says_it_again_when_a_command_got_lost(house):
+    a = house("127.0.0.24"); a.state |= dict(brightness=100, color=dict(r=255, g=255, b=255)); a.lose = ["brightness", "brightness", "colorwc"]; o = govee.Govee(); o.frame = {"AA:127.0.0.24": (9, 8, 7, 5)}; o.start()
+    assert until(lambda: a.state["brightness"] == 5 and a.state["color"] == dict(r=9, g=8, b=7), 6); time.sleep(1.2); n = len(a.log); time.sleep(1.5); assert len(a.log) == n                # and then it is quiet
+    a.lose = ["brightness"]; end = time.monotonic() + 3                                                    # the colors move on all the time, and the brightness is asked for all the same
+    while time.monotonic() < end and a.state["brightness"] != 40: o.frame = {"AA:127.0.0.24": (int(time.monotonic() * 50) % 200, 8, 7, 40)}; time.sleep(.02)
+    assert a.state["brightness"] == 40; o.stop()
 
 
 def test_govee_after_a_crash(house):
@@ -391,8 +453,8 @@ def test_when_the_show_ends(house, tmp_path, after):
     a, b, c = house("127.0.0.71"), house("127.0.0.72", on=0), house("127.0.0.73"); was = [json.loads(json.dumps(x.state)) for x in (a, b, c)]; e = make(tmp_path); red = np.zeros((117, 3)); red[:, 0] = 1; A, B = "AA:127.0.0.71", "AA:127.0.0.72"
     paint = lambda: (e.rig.paint(red, 1, .05), time.sleep(.01))[0]; plays = lambda x: x.state["onOff"] and x.state["color"]["r"] > 200 and x.state["brightness"] == 30
     assert e.state["after"] == "dark"; e.change(dict(govee=True, after=after, places={A: dict(on=True), B: dict(on=True)})); e.rig.lit = True; assert until(lambda: paint() or plays(a) and plays(b))
-    e.rig.lit = False; paint(); assert e.rig.status()[1]["word"] == dict(dark="GOING DARK", before="HANDING BACK")[after] and until(lambda: paint() or e.rig.status()[1]["word"] == "OFF"); dark = lambda: [x.state["onOff"] for x in (a, b)] == [0, 0]; assert dark() if after == "dark" else [a.state, b.state] == was[:2]
-    e.rig.lit = True; assert until(lambda: paint() or plays(a) and plays(b)); n = len(a.log); e.rig.stop(); outputs.forget_dark(); assert (dark() and {k for k, _, _ in a.log[n:]} == {"turn"}) if after == "dark" else [a.state, b.state] == was[:2]
+    e.rig.lit = False; paint(); assert e.rig.status()[1]["word"] == dict(dark="GOING DARK", before="HANDING BACK")[after] and until(lambda: paint() or e.rig.status()[1]["word"] == "OFF"); dark = lambda: [x.state["onOff"] for x in (a, b)] == [0, 0]; back = lambda: a.state == was[0] and b.state["onOff"] == 0; assert dark() if after == "dark" else back()
+    e.rig.lit = True; assert until(lambda: paint() or plays(a) and plays(b)); n = len(a.log); e.rig.stop(); outputs.forget_dark(); assert (dark() and {k for k, _, _ in a.log[n:]} == {"turn"}) if after == "dark" else back()
     assert c.state == was[2] and not c.log and not outputs._read()
 
 

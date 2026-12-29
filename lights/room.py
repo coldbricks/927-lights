@@ -56,15 +56,45 @@ def to_hs(rgb):
     return np.stack([np.rint(42.5 * np.where(span > 0, wheel, 0)) % 255, np.clip(sat, 0, 255)], 1).astype(np.uint8)
 
 
-def from_hs(hs, level):
-    """The other way: (n, 3) light, 0..1, that a board shows for its hues and saturations at one brightness, 0..255."""
-    h, s = hs[:, 0] / 42.5, hs[:, 1] / 255
-    wheel = np.clip(np.abs((h[:, None] - (0, 2, 4) + 3) % 6 - 3), 0, 2)
-    return (1 - s[:, None] * (1 - np.clip(2 - wheel, 0, 1))) * (level / 255)
+_L = np.arange(256) / 2.55
+CURVE = np.ceil(255 * np.where(_L <= 8, _L / 902.3, ((_L + 16) / 116) ** 3) - 1e-9).astype(int)              # the value of a key -> how much light it really gives, 0..255. The CIE 1931 curve in QMK's led_tables.c, all 256 steps of it
+VALUE = np.abs(np.arange(256)[:, None] - CURVE).argmin(1).astype(np.uint8)                                 # and the other way
+_NEAR = np.array([(0, 0), *((h, s) for h in (-1, 0, 1) for s in (-1, 0, 1) if h or s)])[:, None]
+
+
+def shown(hsv):
+    """(..., 3) hue, saturation and value to the red, green and blue, 0..255, a board makes of them: hsv_to_rgb in QMK's color.c, in whole numbers like there."""
+    h, s, v = np.moveaxis(np.asarray(hsv, int), -1, 0)
+    v, part = CURVE[v], h * 6 // 255
+    rest = (h * 2 - part * 85) * 3
+    p, q, t = v * (255 - s) >> 8, v * (255 - (s * rest >> 8)) >> 8, v * (255 - (s * (255 - rest) >> 8)) >> 8
+    return np.where(s[..., None] == 0, v[..., None], np.stack([np.choose(part % 6, c) for c in ((v, q, p, p, t, v), (t, v, v, q, p, p), (p, p, t, v, v, q))], -1))
+
+
+def to_hsv(light):
+    """(n, 3) light, 0..1, to the hue, saturation and value of every key. The board rounds down everywhere, and in the dark a color has only a few steps left: so try the nine nearest, and take what comes out best."""
+    want = np.rint(255 * np.clip(light, 0, 1)).astype(int)
+    hs = (to_hs(want).astype(int) + _NEAR) % (255, 256)
+    tries = np.concatenate([hs, np.broadcast_to(VALUE[want.max(1)][:, None], (len(_NEAR), len(want), 1))], -1)
+    best = ((shown(tries) - want) ** 2).sum(-1).argmin(0)
+    return tries[best, np.arange(len(want))].astype(np.uint8)
+
+
+class Steady:
+    """A second keyboard with a brightness for every key gets the picture as it is. Only the flash limit is its own: as a whole it never comes up more than three times in a second."""
+
+    def __init__(self, n):
+        self.guard = Guard(np.ones(n))
+
+    def __call__(self, frame, real):
+        """frame: (n, 3) light, 0..1."""
+        frame = np.asarray(frame, float)
+        top = frame.max(1)
+        return frame * (self.guard(top, real).sum() / max(top.sum(), 1e-9))
 
 
 class OneLevel:
-    """What a keyboard can show when every key has its own hue and saturation, but all of them share one brightness: which keys are lit, their colors, and how bright the board is."""
+    """What a keyboard can show when every key has its own hue and saturation, but all of them share one brightness: which keys are lit, their colors, and how much light the board gives."""
     LIT, DARK, FORGET = .30, .18, .5                        # a key comes on above this share of the brightest one, and goes out below that. Seconds until a key that was outshone comes back
 
     def __init__(self, n):

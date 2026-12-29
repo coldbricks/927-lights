@@ -1,7 +1,7 @@
 """What is on the Stream Deck: two pages for a + XL.
 
   picture     every key and the whole strip are one picture, and there is not a word on it. Press a key for a ring, hold it to go back. The dials say what they do while you turn them
-  controls    the lid on two rows of keys, nine shows, the switches, and six dials
+  controls    the lid on two rows of keys, six shows, three presets, the switches, and six dials
 """
 import json
 import uuid
@@ -11,12 +11,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 NAME, PROFILE = "com.coldbricks.lights927", "927 Lights + XL"
 PLUGIN = HERE / f"{NAME}.sdPlugin"
-SHOWS = "bricks", "lake", "aurora", "storm", "blinders", "lasers", "koi", "embers", "eve"
+SHOWS = "bricks", "lake", "aurora", "storm", "blinders", "embers"
+PRESETS = "normal", "night", "bed 20"
 SWITCHES = "on", "tour", "keychron", "govee", "sky", "litra"
 DIALS = "show", "master", "contrast", "speed", "room", "ceiling"
-# The first page is all picture. The second one is for running things: the lid on two rows, nine shows, the switches
+# The first page is all picture. The second one is for running things: the lid on two rows, shows and presets, the switches
 PICTURE = {(c, r): ("picture", dict(part="keys", hold="back") | (dict(hint=True) if (c, r) == (8, 3) else {})) for r in range(4) for c in range(9)}
-KEYS = {(c, r): ("picture", dict(part="lid")) for r in (0, 1) for c in range(9)} | {(c, 2): ("show", dict(show=s)) for c, s in enumerate(SHOWS)}
+KEYS = {(c, r): ("picture", dict(part="lid")) for r in (0, 1) for c in range(9)} | {(c, 2): ("show", dict(show=s)) for c, s in enumerate(SHOWS)} | {(6 + c, 2): ("preset", dict(preset=p)) for c, p in enumerate(PRESETS)}
 KEYS |= {(c, 3): ("switch", dict(what=w)) for c, w in enumerate(SWITCHES)} | {(6, 3): ("deck", dict(go="picture")), (7, 3): ("deck", dict(go="back")), (8, 3): ("switch", dict(what="next"))}
 PAGES = dict(picture=(PICTURE, dict(quiet=True)), controls=(KEYS, {}))                # what is on the keys, and what is special about the dials
 
@@ -28,7 +29,7 @@ def profile():
 
     def key(page, at, action, **settings):
         look = dict(FontFamily="", FontSize=10, FontStyle="Bold", FontUnderline=False, OutlineThickness=2, ShowTitle=True, Title="", TitleAlignment="middle", TitleColor="#ffffff")
-        return at, dict(ActionID=id(f"{page}/{action}/{at}"), LinkedTitle=True, Name=action.capitalize(), Plugin=dict(Name="927 Lights", UUID=NAME, Version="1.0.0.0"),
+        return at, dict(ActionID=id(f"{page}/{action}/{at}"), LinkedTitle=True, Name=action.capitalize(), Plugin=dict(Name="927 Lights", UUID=NAME, Version="1.1.0.0"),
                         Resources=None, Settings=settings, State=0, States=[look], UUID=f"{NAME}.{action}")
     root, blank = f"Profiles/{id('profile').upper()}.sdProfile", id("blank")
     files = {"package.json": dict(AppVersion="7.0.0.0", DeviceModel="20GBX9901", DeviceSettings=None, FormatVersion=1, OSType="Windows", OSVersion="10.0.19045", RequiredPlugins=[NAME]),

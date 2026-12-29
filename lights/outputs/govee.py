@@ -3,7 +3,9 @@
   Every light needs "LAN Control" switched on once, in the Govee Home app: the light, settings, LAN Control.
   find     {"msg": {"cmd": "scan", ...}} to 239.255.255.250, port 4001. Answers come back on port 4002
   read     devStatus to the light, port 4003
-  set      turn, brightness, colorwc, port 4003. Nothing confirms these, so every few seconds we ask what the light really shows
+  set      turn, brightness, colorwc, port 4003. Nothing confirms these, so we ask what the light really shows
+
+Seen on five models: a color or a brightness switches a dark light on. And when several commands come at once, now and then the last one gets lost.
 
 https://app-h5.govee.com/user-manual/wlan-guide. Only one program can hear the answers on port 4002: if another one has it, this one leaves the lights alone, because it could not put them back.
 A light that was playing one of Govee's own scenes comes back in a plain color. The interface tells what color a light has, but not which scene.
@@ -48,7 +50,7 @@ class Govee(Output):
         if not self.lights:
             h.close()
             raise OSError("no Govee light answered. Is LAN Control on, in the Govee Home app?")
-        self.shown, self.asked, self.looked, self.blacked = {}, 0.0, time.monotonic(), set()
+        self.shown, self.told, self.asked, self.looked, self.blacked = {}, {}, 0.0, time.monotonic(), set()
         self.mine = {i: was for i, was in waiting("govee").items() if i in self.lights}          # an earlier run could not put these back
         return h
 
@@ -104,11 +106,14 @@ class Govee(Output):
                 self.mine[i] = remember(f"govee {i}", d["state"])
                 self.blacked.discard(i)
                 self.say(h, d["ip"], "turn", dict(value=1))
-            if self.shown.get(i, ())[:1] != (most,):
-                self.say(h, d["ip"], "brightness", dict(value=most))
             if self.shown.get(i) != (most, rgb):
+                t = self.told.setdefault(i, dict(sure=(0, ()), asked=0.0))
+                if self.shown.get(i, ())[:1] != (most,):
+                    self.say(h, d["ip"], "brightness", dict(value=most))
+                    t["dimmed"] = now
                 self.say(h, d["ip"], "colorwc", dict(color=dict(zip("rgb", rgb)), colorTemInKelvin=0))
-                self.shown[i], sent = (most, rgb), True
+                self.shown[i], t["moved"], t["tries"], sent = (most, rgb), now, 0, True
+        self.doubt(h, now)
         if now - self.asked > self.ASK:
             self.asked = now
             for d in self.lights.values():
@@ -118,15 +123,33 @@ class Govee(Output):
             self.look(h)
         return sent
 
+    def doubt(self, h, now):
+        """Did it arrive? A light is asked after every change of its brightness, and when its picture stands still. What is wrong is said again: a lost brightness could be a lamp at full power in the middle of the night."""
+        for i, t in self.told.items():
+            d, (most, rgb) = self.lights[i], self.shown[i]
+            if t["sure"] == (most, rgb) or t["tries"] > 4 or now < .6 + (t["moved"] if t["sure"][0] == most else t["dimmed"]):
+                continue
+            if not t["asked"]:
+                self.say(h, d["ip"], "devStatus")
+                t["asked"] = time.time()
+            elif d["seen"] > t["asked"] or time.time() > t["asked"] + .5:
+                got = d["state"] if d["seen"] > t["asked"] else {}
+                t["sure"], t["asked"], t["tries"] = (got.get("brightness"), tuple((got.get("color") or {}).get(c) for c in "rgb")), 0.0, t["tries"] + 1
+                if t["sure"][0] != most:
+                    self.say(h, d["ip"], "brightness", dict(value=most))
+                    t["dimmed"] = now
+                elif t["sure"][1] != rgb and now > t["moved"] + .6:
+                    self.say(h, d["ip"], "colorwc", dict(color=dict(zip("rgb", rgb)), colorTemInKelvin=0))
+                    t["moved"] = now
+
     def restore(self, h, i):
-        """Color first, then brightness, then off: a lamp that was dark must not flash up on the way."""
+        """A light that was off is only switched off: its color and its brightness would light it up again. One that was on gets its color first, then its brightness."""
         was, ip = self.mine[i], self.lights[i]["ip"]
         if not was.get("onOff"):
             self.say(h, ip, "turn", dict(value=0))
+            return
         self.say(h, ip, "colorwc", dict(color=was.get("color") or dict(r=0, g=0, b=0), colorTemInKelvin=was.get("colorTemInKelvin", 0)))
         self.say(h, ip, "brightness", dict(value=was.get("brightness", 100)))
-        if not was.get("onOff"):
-            self.say(h, ip, "turn", dict(value=0))
 
     @staticmethod
     def same(now, was):
@@ -152,9 +175,9 @@ class Govee(Output):
                 (stays_dark if dark else forget)(f"govee {i}")
                 ids.discard(i)
                 del self.mine[i]
-                self.shown.pop(i, None)
+                self.shown.pop(i, None), self.told.pop(i, None)
         for i in ids:                                       # it does not answer: it stays on the list on disk
-            self.mine.pop(i), self.shown.pop(i, None)
+            self.mine.pop(i), self.shown.pop(i, None), self.told.pop(i, None)
 
     def release(self, h):
         self.back(h, *self.mine, dark=self.dark)
